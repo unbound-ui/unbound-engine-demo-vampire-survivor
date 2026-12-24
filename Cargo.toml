@@ -14,7 +14,7 @@ name = "survivor-demo"
 path = "src/main.rs"
 
 [dependencies]
-unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "f33d9032eb752b30d43d5327859d8b089ed1e72e" }
+unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "7cbe01d093b959fdc19ca5fe6a67a5ed6859acbd" }
 
 [lints.cargo]
 unused_dependencies = "allow"
