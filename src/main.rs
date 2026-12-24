@@ -2,11 +2,9 @@
 
 use std::path::PathBuf;
 
+use survivor_demo::ui::{SurvivorStrings, load_default_locale_preference};
 use survivor_demo::{DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, SurvivorApp};
-use unbound_engine::prelude::{
-    CrashPreset, CrashRuntime, SurvivorStrings, WindowConfig, run_windowed,
-};
-use unbound_engine::ui::load_default_locale_preference;
+use unbound_engine::prelude::{CrashPreset, CrashRuntime, WindowConfig, run_windowed};
 
 /// 解析跨平台默认崩溃日志目录（Windows：`%LOCALAPPDATA%`/`%APPDATA%`，Linux：`$XDG_STATE_HOME`/`~/.local/state`）。
 fn default_crash_dir() -> PathBuf {

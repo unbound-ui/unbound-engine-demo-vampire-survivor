@@ -5,17 +5,18 @@
 //! 暂停恢复与静音控制 -> 窗口多宽高比 Resize -> Boss 战/胜负结算 -> 一键重开零残留 ->
 //! 无头音频事件静默路由 -> 200+ 实体同屏批次合并稳定性。
 
-use survivor_demo::{DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, SurvivorApp};
+use survivor_demo::ui::{SurvivorStrings, widget_keys};
+use survivor_demo::{
+    DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, EnemyKind, GamePhase, RenderEntityKind,
+    SurvivorApp, SurvivorConfig, WeaponKind,
+};
 use unbound_engine::app::InteractionDriver;
 use unbound_engine::app::prelude::Vec2 as UiVec2;
 use unbound_engine::app::testing::HeadlessTestHarness;
-use unbound_engine::core::{
-    EnemyKind, GamePhase, RenderEntityKind, SurvivorConfig, Vec2, WeaponKind,
-};
+use unbound_engine::core::Vec2;
 use unbound_engine::prelude::{
-    AppEvent, AppKey, Locale, LocalePreference, Modifiers, SurvivorStrings, global_locale,
+    AppEvent, AppKey, Locale, LocalePreference, Modifiers, global_locale,
 };
-use unbound_engine::ui::widget_keys;
 
 fn headless_harness(config: SurvivorConfig) -> HeadlessTestHarness<SurvivorApp> {
     let mut harness = HeadlessTestHarness::new(
