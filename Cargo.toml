@@ -1,0 +1,36 @@
+[package]
+name = "unbound-engine-demo-vampire-survivor"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "3D Vampire Survivors-like demo powered by Unbound Engine with live procedural audio output."
+
+[lib]
+name = "survivor_demo"
+path = "src/lib.rs"
+
+[[bin]]
+name = "survivor-demo"
+path = "src/main.rs"
+
+[dependencies]
+unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "f33d9032eb752b30d43d5327859d8b089ed1e72e" }
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = 0
+
+[profile.test]
+debug = "line-tables-only"
+opt-level = 0
+
+[profile.test.package."*"]
+opt-level = 2
+debug = 0

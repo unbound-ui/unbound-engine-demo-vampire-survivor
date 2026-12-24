@@ -1,0 +1,6 @@
+# 上游依赖迁移水位线清单
+schema_version = 1
+
+[[upstreams]]
+repo = "unbound-ui/unbound-engine"
+pinned_rev = "f33d9032eb752b30d43d5327859d8b089ed1e72e"
