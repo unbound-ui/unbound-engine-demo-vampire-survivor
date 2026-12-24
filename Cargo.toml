@@ -14,7 +14,15 @@ name = "survivor-demo"
 path = "src/main.rs"
 
 [dependencies]
-unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "7cbe01d093b959fdc19ca5fe6a67a5ed6859acbd" }
+unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "d3d71d1be36c4807f636aafc6703d10ee69187c8" }
+unbound-3d-core = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "5b2033d24132d30a85505650a2d5ebf09737d442" }
+unbound-3d-host = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "5b2033d24132d30a85505650a2d5ebf09737d442" }
+unbound-3d-ui = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "5b2033d24132d30a85505650a2d5ebf09737d442", features = ["host-bridge"] }
+unbound-app = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7b6f5e01ce605d924cfaf967682ac3ce3800191e" }
+unbound-i18n = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7b6f5e01ce605d924cfaf967682ac3ce3800191e" }
+
+[build-dependencies]
+unbound-i18n-codegen = { git = "https://github.com/unbound-ui/unbound-ui.git", rev = "7b6f5e01ce605d924cfaf967682ac3ce3800191e" }
 
 [lints.cargo]
 unused_dependencies = "allow"

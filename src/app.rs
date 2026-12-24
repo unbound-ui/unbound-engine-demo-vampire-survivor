@@ -4,21 +4,20 @@
 //! `mount_viewport_3d_with_overlay` 将仿真内核、3D 批次渲染、多语言声明式 UI 覆层与
 //! 程序化无头降级音频引擎完整串联为闭环可玩的 3D 第三人称幸存者 Demo。
 
-use unbound_engine::audio::{AudioEngine, ProceduralAudioBackend};
-use unbound_engine::core::{
-    AudioEvent, GamePhase, GameSimulation, HudSnapshot, InputState, RenderSceneSnapshot,
-    SurvivorConfig, SurvivorSimulation, UiAction,
+use crate::audio::{SurvivorAudioEngine, auto_detect_procedural_audio, headless_procedural_audio};
+use crate::contracts::{
+    AudioEvent, GamePhase, GameSimulation, HudSnapshot, InputState, RenderSceneSnapshot, UiAction,
+};
+use crate::render::{BatchStats, ProceduralSceneBatcher, SceneRenderer};
+use crate::survivor::{SurvivorConfig, SurvivorSimulation};
+use crate::ui::{
+    InputMapper, LocalePreference, SurvivorOverlayBuilder, SurvivorStrings, SurvivorUiController,
+    save_default_locale_preference, widget_keys,
 };
 use unbound_engine::gpu::ViewportId;
 use unbound_engine::prelude::{
-    AppContext, AppEvent, Application, Dim, DirtyFlags, EventOutcome, LocalePreference,
-    RawNodeDesc, SurvivorStrings, ViewBuilder, Viewport3DDesc, ViewportBridge,
-    ViewportBridgeConfig, mount_viewport_3d_with_overlay,
-};
-use unbound_engine::render::{BatchStats, ProceduralSceneBatcher, SceneRenderer};
-use unbound_engine::ui::{
-    InputMapper, SurvivorOverlayBuilder, SurvivorUiController, save_default_locale_preference,
-    widget_keys,
+    AppContext, AppEvent, Application, Dim, DirtyFlags, EventOutcome, RawNodeDesc, ViewBuilder,
+    Viewport3DDesc, ViewportBridge, ViewportBridgeConfig, mount_viewport_3d_with_overlay,
 };
 
 /// 主窗口根容器稳定节点键。
@@ -47,7 +46,7 @@ pub struct SurvivorAppState {
     /// 键鼠输入映射器。
     pub input_mapper: InputMapper,
     /// 程序化音频引擎（无头环境自动静默降级）。
-    pub audio: AudioEngine<ProceduralAudioBackend>,
+    pub audio: SurvivorAudioEngine,
     /// 最近一帧同步的只读 HUD 快照。
     pub last_hud: HudSnapshot,
     /// 最近一帧同步的只读 3D 场景快照。
@@ -177,8 +176,8 @@ impl SurvivorApp {
         }
 
         state.last_batch_stats = state
-            .bridge
-            .sync_renderer_buffered(&mut state.renderer, &scene);
+            .renderer
+            .sync_to_host_buffered(state.bridge.controller(), &scene);
         state.last_scene = scene;
         state.last_hud = hud;
     }
@@ -297,9 +296,9 @@ impl Application for SurvivorApp {
         let mut ui_controller =
             SurvivorUiController::with_locale_preference(viewport_id, self.locale_preference);
         let audio = if self.force_headless_audio {
-            AudioEngine::headless_procedural()
+            headless_procedural_audio()
         } else {
-            AudioEngine::auto_detect_procedural()
+            auto_detect_procedural_audio()
         };
 
         let initial = simulation.snapshot();
@@ -310,7 +309,7 @@ impl Application for SurvivorApp {
         renderer
             .camera_rig_mut()
             .snap_to(initial.scene.camera_target);
-        let last_batch_stats = bridge.sync_renderer_buffered(&mut renderer, &initial.scene);
+        let last_batch_stats = renderer.sync_to_host_buffered(bridge.controller(), &initial.scene);
 
         ctx.request_animation_frame();
 

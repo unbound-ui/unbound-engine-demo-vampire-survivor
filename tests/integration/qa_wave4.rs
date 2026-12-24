@@ -4,17 +4,18 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use super::{dispatch_click_node, dispatch_key, headless_harness};
-use unbound_engine::app::InteractionDriver;
-use unbound_engine::core::{
-    CameraTarget, EnemyKind, GamePhase, GameSimulation, HudSnapshot, InputState, ParticleSnapshot,
-    PassiveKind, ProjectileSnapshot, RenderEntityKind, RenderEntitySnapshot, RenderSceneSnapshot,
-    SurvivorConfig, SurvivorSimulation, TelegraphRingSnapshot, UiAction, Vec2, Vec3, WeaponKind,
-};
-use unbound_engine::prelude::{AppEvent, AppKey};
-use unbound_engine::render::{
+use survivor_demo::render::{
     FollowCameraRig, MaterialSlot, ProceduralSceneBatcher, SceneRenderer, ShakePreset,
 };
-use unbound_engine::ui::{SurvivorUiController, UiScreen, widget_keys};
+use survivor_demo::ui::{SurvivorUiController, UiScreen, widget_keys};
+use survivor_demo::{
+    CameraTarget, EnemyKind, GamePhase, GameSimulation, HudSnapshot, InputState, ParticleSnapshot,
+    PassiveKind, ProjectileSnapshot, RenderEntityKind, RenderEntitySnapshot, RenderSceneSnapshot,
+    SurvivorConfig, SurvivorSimulation, TelegraphRingSnapshot, UiAction, WeaponKind,
+};
+use unbound_engine::app::InteractionDriver;
+use unbound_engine::core::{Vec2, Vec3};
+use unbound_engine::prelude::{AppEvent, AppKey};
 
 /// 运行一局完整的 5 分钟确定性回放并收集波次/敌种/Boss 里程碑。
 struct FiveMinuteRunSummary {
