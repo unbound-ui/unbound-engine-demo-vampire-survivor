@@ -490,3 +490,87 @@ fn meteor_orb_emits_falling_projectile_and_telegraph_snapshot() {
     );
     assert!(saw_meteor_ring, "expected warm MeteorOrb ground telegraph");
 }
+
+#[test]
+fn flow_field_routes_enemies_around_arena_pillars_without_clipping() {
+    let mut sim = SurvivorSimulation::new(SurvivorConfig::default());
+    sim.apply_action(UiAction::StartGame);
+
+    // 验证所有立柱中心对应的 FlowField 单元均已标记为不可通行。
+    assert_eq!(sim.props.len(), 8);
+    for prop in &sim.props {
+        let cell = sim
+            .flow_grid()
+            .world_to_grid(prop.pos)
+            .expect("pillar position must map inside flow field grid");
+        assert!(
+            !sim.flow_grid().is_walkable(cell),
+            "pillar cell {cell:?} at {:?} must be marked impassable in flow field",
+            prop.pos
+        );
+    }
+
+    // 在第一根立柱正外侧生成敌人，推进仿真后验证其不会穿入立柱且向玩家方向推进。
+    let pillar = &sim.props[0];
+    let pillar_pos = pillar.pos;
+    let pillar_radius = pillar.radius;
+    let outside_pos = pillar_pos + pillar_pos.normalize_or_zero() * (pillar_radius + 2.5);
+    sim.spawn_enemy_at(EnemyKind::Swarmer, outside_pos, false);
+
+    let initial_dist = outside_pos.length();
+    for _ in 0..90 {
+        let _ = sim.tick(1.0 / 60.0, &InputState::default());
+        for enemy in &sim.enemies {
+            for prop in &sim.props {
+                let min_dist = prop.radius + enemy.radius - 1e-3;
+                assert!(
+                    enemy.pos.distance(prop.pos) >= min_dist,
+                    "enemy at {:?} clipped into arena pillar at {:?}",
+                    enemy.pos,
+                    prop.pos
+                );
+            }
+        }
+    }
+
+    let moved_closer = sim
+        .enemies
+        .iter()
+        .any(|e| e.pos.length() < initial_dist - 1.0);
+    assert!(
+        moved_closer,
+        "expected enemy to navigate around pillar toward player via flow field"
+    );
+}
+
+#[test]
+fn dual_run_simulation_produces_identical_blake3_state_hash() {
+    let run_once = || {
+        let mut sim = SurvivorSimulation::new(SurvivorConfig::default());
+        sim.apply_action(UiAction::StartGame);
+        for tick in 0..180u32 {
+            let input = InputState {
+                move_axis: if tick < 60 {
+                    Vec2::new(1.0, 0.25)
+                } else if tick < 120 {
+                    Vec2::new(-0.4, 1.0)
+                } else {
+                    Vec2::new(0.0, -1.0)
+                },
+                aim_dir: None,
+                pause_pressed: false,
+                confirm_pressed: tick == 30 || tick == 130,
+            };
+            let _ = sim.tick(1.0 / 60.0, &input);
+        }
+        assert_eq!(sim.tick_count(), 180);
+        sim.state_hash()
+    };
+
+    let hash_a = run_once();
+    let hash_b = run_once();
+    assert_eq!(
+        hash_a, hash_b,
+        "dual simulation runs with identical seed and inputs must produce identical BLAKE3 state_hash"
+    );
+}

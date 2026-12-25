@@ -24,6 +24,7 @@ use crate::survivor::weapons::{
     ComputedPlayerStats, PassiveState, WeaponState, base_weapon_cooldown, compute_player_stats,
     generate_upgrade_cards, xp_required_for_level,
 };
+use unbound_engine::core::Blake3Hasher;
 use unbound_engine::core::ecs::{Entity, World};
 use unbound_engine::core::events::EventBus;
 use unbound_engine::core::math::{Vec2, Vec3, lerp_angle};
@@ -32,11 +33,16 @@ use unbound_engine::core::spatial::{
     CircleBody, SpatialHashGrid, segment_circle_hit, solve_circle_separations,
 };
 use unbound_engine::core::time::FixedTimestepClock;
+use unbound_engine::nav::{FlowFieldGrid, GridCoord, IMPASSABLE_CELL};
 
 /// 最大粒子数量上限，避免极端波次粒子爆发拖慢仿真。
 const MAX_PARTICLES: usize = 320;
 /// 经验宝石最大同屏数上限（超出时自动合并到最近宝石避免无界增长）。
 const MAX_XP_GEMS: usize = 240;
+/// 竞技场整数 FlowField 网格宽度（128x128 覆盖整场并绕行障碍立柱）。
+const FLOW_GRID_WIDTH: u32 = 128;
+/// 竞技场整数 FlowField 网格高度。
+const FLOW_GRID_HEIGHT: u32 = 128;
 
 #[derive(Debug, Clone)]
 struct PlayerState {
@@ -168,12 +174,14 @@ pub struct SurvivorSimulation {
     rng: DeterministicRng,
     audio_bus: EventBus<AudioEvent>,
     director: WaveDirector,
+    flow_grid: FlowFieldGrid,
     enemy_grid: SpatialHashGrid,
     grid_scratch: Vec<u64>,
     separation_bodies: Vec<CircleBody>,
     spawn_orders: Vec<SpawnOrder>,
 
     phase: GamePhase,
+    tick_count: u64,
     elapsed_secs: f32,
     kills: u32,
     elite_kills: u32,
@@ -204,6 +212,7 @@ impl SurvivorSimulation {
         let mut world = World::new();
         let player_entity = world.spawn(());
         let props = build_arena_props(&mut world, config.arena_half_extent);
+        let flow_grid = build_arena_flow_field(config.arena_half_extent, &props);
 
         let player = PlayerState {
             entity: player_entity,
@@ -231,12 +240,14 @@ impl SurvivorSimulation {
             rng: DeterministicRng::new(config.seed),
             audio_bus: EventBus::new(),
             director: WaveDirector::new(),
+            flow_grid,
             enemy_grid: SpatialHashGrid::new(3.0),
             grid_scratch: Vec::with_capacity(64),
             separation_bodies: Vec::with_capacity(config.max_enemies),
             spawn_orders: Vec::with_capacity(16),
             config,
             phase: GamePhase::Title,
+            tick_count: 0,
             elapsed_secs: 0.0,
             kills: 0,
             elite_kills: 0,
@@ -258,6 +269,61 @@ impl SurvivorSimulation {
     #[must_use]
     pub const fn config(&self) -> &SurvivorConfig {
         &self.config
+    }
+
+    /// 返回当前已推进的固定时间步计数。
+    #[must_use]
+    pub const fn tick_count(&self) -> u64 {
+        self.tick_count
+    }
+
+    /// 返回当前竞技场整数 FlowField 网格只读引用（用于导航调试与回归验证）。
+    #[must_use]
+    pub const fn flow_grid(&self) -> &FlowFieldGrid {
+        &self.flow_grid
+    }
+
+    /// 计算当前完整玩法状态的确定性 32 字节 BLAKE3 哈希，用于双跑回归校验。
+    #[must_use]
+    pub fn state_hash(&self) -> [u8; 32] {
+        let mut hasher = Blake3Hasher::new();
+        hasher.write_u64(self.tick_count);
+        let phase_tag: u64 = match self.phase {
+            GamePhase::Title => 0,
+            GamePhase::Playing => 1,
+            GamePhase::Paused => 2,
+            GamePhase::LevelUp => 3,
+            GamePhase::Victory => 4,
+            GamePhase::Defeat => 5,
+        };
+        hasher.write_u64(phase_tag);
+        hasher.write_f32(self.elapsed_secs);
+        hasher.write_u64(u64::from(self.kills));
+        hasher.write_u64(u64::from(self.elite_kills));
+        hasher.write_vec2(self.player.pos);
+        hasher.write_f32(self.player.hp);
+        hasher.write_f32(self.player.max_hp);
+        hasher.write_u64(u64::from(self.player.xp_current));
+        hasher.write_u64(u64::from(self.player.level));
+        hasher.write_f32(self.player.dash_cooldown);
+        hasher.write_bytes(&self.flow_grid.deterministic_hash());
+        hasher.write_u64(self.enemies.len() as u64);
+        for enemy in &self.enemies {
+            hasher.write_vec2(enemy.pos);
+            hasher.write_f32(enemy.hp);
+            hasher.write_f32(enemy.hit_flash);
+        }
+        hasher.write_u64(self.projectiles.len() as u64);
+        for proj in &self.projectiles {
+            hasher.write_vec2(proj.pos);
+            hasher.write_vec2(proj.vel);
+        }
+        hasher.write_u64(self.xp_gems.len() as u64);
+        for gem in &self.xp_gems {
+            hasher.write_vec2(gem.pos);
+            hasher.write_u64(u64::from(gem.value));
+        }
+        hasher.finalize()
     }
 
     /// 返回当前玩家由 6 种被动聚合计算出的实时战斗属性。
@@ -439,6 +505,7 @@ impl SurvivorSimulation {
         self.separation_bodies.clear();
         self.spawn_orders.clear();
 
+        self.tick_count = 0;
         self.elapsed_secs = 0.0;
         self.kills = 0;
         self.elite_kills = 0;
@@ -456,6 +523,7 @@ impl SurvivorSimulation {
 
         let player_entity = self.world.spawn(());
         self.props = build_arena_props(&mut self.world, self.config.arena_half_extent);
+        self.flow_grid = build_arena_flow_field(self.config.arena_half_extent, &self.props);
         self.player = PlayerState {
             entity: player_entity,
             prev_pos: Vec2::ZERO,
@@ -596,12 +664,17 @@ impl SurvivorSimulation {
     }
 
     fn step_fixed(&mut self, dt: f32, input: &InputState) {
+        self.tick_count = self.tick_count.saturating_add(1);
         self.elapsed_secs += dt;
         self.camera_shake = (self.camera_shake - dt * 2.4).max(0.0);
         self.orbit_angle = (self.orbit_angle + dt * 3.4) % TAU;
 
         let stats = self.player_stats();
         self.step_player(dt, input, &stats);
+        if let Some(goal_cell) = self.flow_grid.world_to_grid(self.player.pos) {
+            self.flow_grid.set_goals(&[goal_cell]);
+        }
+        let _ = self.flow_grid.rebuild_if_needed(self.tick_count);
         self.step_director(dt);
         self.rebuild_enemy_grid();
         self.step_weapons(dt, &stats);
@@ -639,8 +712,10 @@ impl SurvivorSimulation {
             move_dir * stats.move_speed
         };
 
-        self.player.pos =
-            self.clamp_to_arena(self.player.pos + velocity * dt, self.config.player_radius);
+        self.player.pos = self.clamp_and_resolve_arena_props(
+            self.player.pos + velocity * dt,
+            self.config.player_radius,
+        );
 
         let look_dir = input
             .aim_dir
@@ -679,7 +754,7 @@ impl SurvivorSimulation {
         let pos = explicit_pos.unwrap_or_else(|| {
             let dir = self.rng.unit_circle_dir();
             let spawn_dist = self.rng.range_f32(16.0, 23.0);
-            self.clamp_to_arena(self.player.pos + dir * spawn_dist, radius)
+            self.clamp_and_resolve_arena_props(self.player.pos + dir * spawn_dist, radius)
         });
         let entity = self.world.spawn(());
         let max_hp = arch.max_hp * order.hp_scale;
@@ -1280,9 +1355,20 @@ impl SurvivorSimulation {
 
             let to_player = player_pos - enemy.pos;
             let dist = to_player.length();
-            let dir = to_player.normalize_or_zero();
-            if dir.length_squared() > 1e-4 {
-                enemy.yaw = vec2_angle_rad(dir);
+            let direct_dir = to_player.normalize_or_zero();
+            // 远距离优先采样 128x128 整数 FlowField 自动绕行竞技场立柱，近身直接指向玩家。
+            let nav_dir = if dist > 2.2 {
+                let flow_dir = self.flow_grid.sample_flow_vec2(enemy.pos);
+                if flow_dir.length_squared() > 1e-4 {
+                    flow_dir.normalize_or_zero()
+                } else {
+                    direct_dir
+                }
+            } else {
+                direct_dir
+            };
+            if nav_dir.length_squared() > 1e-4 {
+                enemy.yaw = vec2_angle_rad(nav_dir);
             }
 
             let move_vel = match enemy.kind {
@@ -1290,12 +1376,12 @@ impl SurvivorSimulation {
                     enemy.attack_timer -= dt;
                     if dist < 13.0 && enemy.attack_timer <= 0.0 {
                         enemy.attack_timer = 2.1;
-                        enemy_shots.push((enemy.pos, dir, 12.0));
+                        enemy_shots.push((enemy.pos, direct_dir, 12.0));
                     }
                     if dist > 8.5 {
-                        dir * enemy.move_speed
+                        nav_dir * enemy.move_speed
                     } else if dist < 5.5 {
-                        dir * (-enemy.move_speed * 0.55)
+                        direct_dir * (-enemy.move_speed * 0.55)
                     } else {
                         Vec2::ZERO
                     }
@@ -1317,9 +1403,9 @@ impl SurvivorSimulation {
                             enemy_shots.push((enemy.pos, Vec2::from_angle(angle), 16.0));
                         }
                     }
-                    dir * enemy.move_speed
+                    nav_dir * enemy.move_speed
                 }
-                _ => dir * enemy.move_speed,
+                _ => nav_dir * enemy.move_speed,
             };
 
             enemy.pos += (move_vel + enemy.knockback_vel) * dt;
@@ -1350,12 +1436,10 @@ impl SurvivorSimulation {
             0.65,
         );
         let half_extent = self.config.arena_half_extent;
+        let props = &self.props;
         for (enemy, body) in self.enemies.iter_mut().zip(&self.separation_bodies) {
-            let limit = (half_extent - enemy.radius).max(1.0);
-            enemy.pos = Vec2::new(
-                body.position.x.clamp(-limit, limit),
-                body.position.y.clamp(-limit, limit),
-            );
+            enemy.pos =
+                clamp_and_resolve_arena_props_with(body.position, enemy.radius, half_extent, props);
         }
 
         for (origin, dir, damage) in enemy_shots {
@@ -1634,6 +1718,10 @@ impl SurvivorSimulation {
     fn clamp_to_arena(&self, pos: Vec2, radius: f32) -> Vec2 {
         let limit = (self.config.arena_half_extent - radius).max(1.0);
         Vec2::new(pos.x.clamp(-limit, limit), pos.y.clamp(-limit, limit))
+    }
+
+    fn clamp_and_resolve_arena_props(&self, pos: Vec2, radius: f32) -> Vec2 {
+        clamp_and_resolve_arena_props_with(pos, radius, self.config.arena_half_extent, &self.props)
     }
 
     fn build_scene_snapshot(&self, alpha: f32) -> RenderSceneSnapshot {
@@ -1949,6 +2037,61 @@ fn build_arena_props(world: &mut World, arena_half_extent: f32) -> Vec<ArenaProp
         });
     }
     props
+}
+
+/// 构建覆盖整个竞技场的 128x128 整数 FlowField，并将所有立柱障碍光栅化为不可通行单元。
+fn build_arena_flow_field(arena_half_extent: f32, props: &[ArenaProp]) -> FlowFieldGrid {
+    let world_half = (arena_half_extent + 4.0).max(16.0);
+    let cell_size = (world_half * 2.0) / (FLOW_GRID_WIDTH as f32);
+    let origin = Vec2::new(-world_half, -world_half);
+    let mut grid = FlowFieldGrid::new(FLOW_GRID_WIDTH, FLOW_GRID_HEIGHT, origin, cell_size)
+        .expect("valid 128x128 arena flow field grid");
+
+    for prop in props {
+        let r_pad = prop.radius + 0.4;
+        let r2 = r_pad * r_pad;
+        for gy in 0..FLOW_GRID_HEIGHT {
+            for gx in 0..FLOW_GRID_WIDTH {
+                let wx = origin.x + (gx as f32 + 0.5) * cell_size;
+                let wy = origin.y + (gy as f32 + 0.5) * cell_size;
+                let dx = wx - prop.pos.x;
+                let dy = wy - prop.pos.y;
+                if dx * dx + dy * dy <= r2 {
+                    grid.set_cost(GridCoord::new(gx, gy), IMPASSABLE_CELL);
+                }
+            }
+        }
+    }
+
+    grid.set_goals(&[GridCoord::new(FLOW_GRID_WIDTH / 2, FLOW_GRID_HEIGHT / 2)]);
+    grid.rebuild();
+    grid
+}
+
+/// 将坐标限制在竞技场边界内并推出所有立柱障碍，避免角色或敌人穿模。
+fn clamp_and_resolve_arena_props_with(
+    mut pos: Vec2,
+    radius: f32,
+    half_extent: f32,
+    props: &[ArenaProp],
+) -> Vec2 {
+    let limit = (half_extent - radius).max(1.0);
+    pos.x = pos.x.clamp(-limit, limit);
+    pos.y = pos.y.clamp(-limit, limit);
+
+    for prop in props {
+        let diff = pos - prop.pos;
+        let min_dist = prop.radius + radius;
+        let d2 = diff.length_squared();
+        if d2 < min_dist * min_dist {
+            let dir = if d2 > 1e-6 { diff / d2.sqrt() } else { Vec2::X };
+            pos = prop.pos + dir * min_dist;
+        }
+    }
+
+    pos.x = pos.x.clamp(-limit, limit);
+    pos.y = pos.y.clamp(-limit, limit);
+    pos
 }
 
 trait ScalarLerp {

@@ -343,6 +343,20 @@ impl Application for SurvivorApp {
                 pressed,
                 modifiers,
             } => {
+                // 支持 R 键在游玩、暂停或结算阶段一键快速重开本局。
+                if pressed
+                    && matches!(key, AppKey::Character('r' | 'R'))
+                    && matches!(
+                        state.simulation.phase(),
+                        GamePhase::Playing
+                            | GamePhase::Paused
+                            | GamePhase::Victory
+                            | GamePhase::Defeat
+                    )
+                {
+                    Self::apply_ui_action(state, UiAction::RestartGame, ctx);
+                    return EventOutcome::new(DirtyFlags::ALL);
+                }
                 state.input_mapper.on_key(key, pressed, modifiers);
                 // 菜单/暂停/选卡阶段立即消费离散快捷键，保障冻结物理期间 UI 依然零延迟响应。
                 if pressed && state.simulation.phase() != GamePhase::Playing {
