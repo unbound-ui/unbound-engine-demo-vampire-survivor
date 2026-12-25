@@ -24,7 +24,7 @@ use crate::survivor::weapons::{
     ComputedPlayerStats, PassiveState, WeaponState, base_weapon_cooldown, compute_player_stats,
     generate_upgrade_cards, xp_required_for_level,
 };
-use unbound_engine::core::ecs::{EntityId, World};
+use unbound_engine::core::ecs::{Entity, World};
 use unbound_engine::core::events::EventBus;
 use unbound_engine::core::math::{Vec2, Vec3, lerp_angle};
 use unbound_engine::core::rng::DeterministicRng;
@@ -40,7 +40,7 @@ const MAX_XP_GEMS: usize = 240;
 
 #[derive(Debug, Clone)]
 struct PlayerState {
-    entity: EntityId,
+    entity: Entity,
     prev_pos: Vec2,
     pos: Vec2,
     prev_yaw: f32,
@@ -61,7 +61,7 @@ struct PlayerState {
 
 #[derive(Debug, Clone)]
 struct EnemyEntity {
-    entity: EntityId,
+    entity: Entity,
     kind: EnemyKind,
     is_elite: bool,
     prev_pos: Vec2,
@@ -122,7 +122,7 @@ struct HazardZone {
 
 #[derive(Debug, Clone)]
 struct XpGemEntity {
-    entity: EntityId,
+    entity: Entity,
     prev_pos: Vec2,
     pos: Vec2,
     vel: Vec2,
@@ -135,7 +135,7 @@ struct XpGemEntity {
 
 #[derive(Debug, Clone)]
 struct HealPickupEntity {
-    entity: EntityId,
+    entity: Entity,
     pos: Vec2,
     heal_amount: f32,
     bob_phase: f32,
@@ -154,7 +154,7 @@ struct ParticleEntity {
 
 #[derive(Debug, Clone, Copy)]
 struct ArenaProp {
-    entity: EntityId,
+    entity: Entity,
     pos: Vec2,
     radius: f32,
 }
@@ -202,7 +202,7 @@ impl SurvivorSimulation {
     #[must_use]
     pub fn new(config: SurvivorConfig) -> Self {
         let mut world = World::new();
-        let player_entity = world.spawn();
+        let player_entity = world.spawn(());
         let props = build_arena_props(&mut world, config.arena_half_extent);
 
         let player = PlayerState {
@@ -337,8 +337,8 @@ impl SurvivorSimulation {
             return false;
         }
         let dir = {
-            let candidate = preferred_dir.normalized_or_zero();
-            if candidate.length_sq() > 1e-4 {
+            let candidate = preferred_dir.normalize_or_zero();
+            if candidate.length_squared() > 1e-4 {
                 candidate
             } else {
                 Vec2::from_angle(self.player.yaw)
@@ -351,7 +351,7 @@ impl SurvivorSimulation {
         self.player.invuln_timer = self.player.invuln_timer.max(self.config.dash_invuln_secs);
         self.add_camera_shake(0.14);
         self.spawn_burst_particles(
-            Vec3::from_xz(self.player.pos, 0.5),
+            vec3_from_xz(self.player.pos, 0.5),
             6,
             [0.35, 0.90, 1.0],
             3.5,
@@ -454,7 +454,7 @@ impl SurvivorSimulation {
         self.upgrade_cards.clear();
         self.audio_bus.clear();
 
-        let player_entity = self.world.spawn();
+        let player_entity = self.world.spawn(());
         self.props = build_arena_props(&mut self.world, self.config.arena_half_extent);
         self.player = PlayerState {
             entity: player_entity,
@@ -567,15 +567,15 @@ impl SurvivorSimulation {
 
         for enemy in &mut self.enemies {
             let delta = enemy.pos - origin;
-            let dist_sq = delta.length_sq();
+            let dist_sq = delta.length_squared();
             if dist_sq <= radius * radius {
                 let dir = if dist_sq <= 1e-6 {
                     Vec2::new(1.0, 0.0)
                 } else {
-                    delta.scale(dist_sq.sqrt().recip())
+                    delta * (dist_sq.sqrt().recip())
                 };
                 let push = impulse * (1.0 - enemy.knockback_resist * 0.6);
-                enemy.knockback_vel = enemy.knockback_vel + dir.scale(push);
+                enemy.knockback_vel += dir * push;
                 enemy.hit_flash = enemy.hit_flash.max(0.65);
             }
         }
@@ -592,7 +592,7 @@ impl SurvivorSimulation {
             visual_only: true,
         });
         self.add_camera_shake(0.38);
-        self.spawn_burst_particles(Vec3::from_xz(origin, 0.6), 16, [0.45, 0.95, 1.0], 7.5, 0.45);
+        self.spawn_burst_particles(vec3_from_xz(origin, 0.6), 16, [0.45, 0.95, 1.0], 7.5, 0.45);
     }
 
     fn step_fixed(&mut self, dt: f32, input: &InputState) {
@@ -631,28 +631,24 @@ impl SurvivorSimulation {
         self.player.invuln_timer = (self.player.invuln_timer - dt).max(0.0);
         self.player.dash_cooldown = (self.player.dash_cooldown - dt).max(0.0);
 
-        let move_dir = input.move_axis.normalized_or_zero();
+        let move_dir = input.move_axis.normalize_or_zero();
         let velocity = if self.player.dash_timer > 0.0 {
             self.player.dash_timer = (self.player.dash_timer - dt).max(0.0);
-            self.player
-                .dash_dir
-                .scale(stats.move_speed * self.config.dash_speed_multiplier)
+            self.player.dash_dir * (stats.move_speed * self.config.dash_speed_multiplier)
         } else {
-            move_dir.scale(stats.move_speed)
+            move_dir * stats.move_speed
         };
 
-        self.player.pos = self.clamp_to_arena(
-            self.player.pos + velocity.scale(dt),
-            self.config.player_radius,
-        );
+        self.player.pos =
+            self.clamp_to_arena(self.player.pos + velocity * dt, self.config.player_radius);
 
         let look_dir = input
             .aim_dir
-            .map(Vec2::normalized_or_zero)
-            .filter(|v| v.length_sq() > 1e-4)
-            .or_else(|| (move_dir.length_sq() > 1e-4).then_some(move_dir));
+            .map(Vec2::normalize_or_zero)
+            .filter(|v| v.length_squared() > 1e-4)
+            .or_else(|| (move_dir.length_squared() > 1e-4).then_some(move_dir));
         if let Some(dir) = look_dir {
-            let target_yaw = dir.angle_rad();
+            let target_yaw = vec2_angle_rad(dir);
             self.player.yaw = lerp_angle(self.player.yaw, target_yaw, (14.0 * dt).min(1.0));
         }
     }
@@ -683,9 +679,9 @@ impl SurvivorSimulation {
         let pos = explicit_pos.unwrap_or_else(|| {
             let dir = self.rng.unit_circle_dir();
             let spawn_dist = self.rng.range_f32(16.0, 23.0);
-            self.clamp_to_arena(self.player.pos + dir.scale(spawn_dist), radius)
+            self.clamp_to_arena(self.player.pos + dir * spawn_dist, radius)
         });
-        let entity = self.world.spawn();
+        let entity = self.world.spawn(());
         let max_hp = arch.max_hp * order.hp_scale;
         let tint = if order.is_elite {
             [1.0, 0.84, 0.25]
@@ -699,7 +695,7 @@ impl SurvivorSimulation {
             is_elite: order.is_elite,
             prev_pos: pos,
             pos,
-            yaw: (self.player.pos - pos).angle_rad(),
+            yaw: vec2_angle_rad(self.player.pos - pos),
             hp: max_hp,
             max_hp,
             move_speed: arch.move_speed * order.speed_scale,
@@ -718,7 +714,7 @@ impl SurvivorSimulation {
             special_timer: 3.2,
             orbit_hit_cooldown: 0.0,
         });
-        entity.to_u64()
+        entity.to_bits().get()
     }
 
     fn rebuild_enemy_grid(&mut self) {
@@ -782,9 +778,9 @@ impl SurvivorSimulation {
             .find_nearest_enemy_pos(self.player.pos, 26.0)
             .map_or_else(
                 || Vec2::from_angle(self.player.yaw),
-                |target| (target - self.player.pos).normalized_or_zero(),
+                |target| (target - self.player.pos).normalize_or_zero(),
             );
-        let base_angle = base_dir.angle_rad();
+        let base_angle = vec2_angle_rad(base_dir);
         let spread = 0.18;
 
         for i in 0..count {
@@ -794,8 +790,8 @@ impl SurvivorSimulation {
                 weapon: WeaponKind::ArcBolt,
                 behavior: ProjectileBehavior::Homing { evolved },
                 prev_pos: self.player.pos,
-                pos: self.player.pos + dir.scale(0.65),
-                vel: dir.scale(speed),
+                pos: self.player.pos + dir * 0.65,
+                vel: dir * speed,
                 speed,
                 radius: (if evolved { 0.42 } else { 0.30 }) * stats.area_multiplier,
                 damage,
@@ -839,7 +835,7 @@ impl SurvivorSimulation {
         let mut hits: Vec<(usize, Vec2)> = Vec::new();
         for b in 0..blade_count {
             let angle = self.orbit_angle * spin_speed + (b as f32) * (TAU / blade_count as f32);
-            let blade_pos = self.player.pos + Vec2::from_angle(angle).scale(orbit_radius);
+            let blade_pos = self.player.pos + Vec2::from_angle(angle) * orbit_radius;
 
             self.enemy_grid
                 .query_radius(blade_pos, blade_radius + 2.0, &mut self.grid_scratch);
@@ -852,8 +848,8 @@ impl SurvivorSimulation {
                     continue;
                 }
                 let hit_r = blade_radius + enemy.radius;
-                if blade_pos.distance_sq(enemy.pos) <= hit_r * hit_r {
-                    let knock_dir = (enemy.pos - self.player.pos).normalized_or_zero();
+                if blade_pos.distance_squared(enemy.pos) <= hit_r * hit_r {
+                    let knock_dir = (enemy.pos - self.player.pos).normalize_or_zero();
                     hits.push((idx, knock_dir));
                 }
             }
@@ -866,7 +862,7 @@ impl SurvivorSimulation {
                 }
                 enemy.orbit_hit_cooldown = if evolved { 0.18 } else { 0.28 };
             }
-            self.damage_enemy_by_index(idx, damage, knock_dir.scale(6.0), stats.crit_chance);
+            self.damage_enemy_by_index(idx, damage, knock_dir * 6.0, stats.crit_chance);
         }
     }
 
@@ -895,7 +891,7 @@ impl SurvivorSimulation {
             } else {
                 let dir = self.rng.unit_circle_dir();
                 let dist = self.rng.range_f32(5.0, 12.0);
-                self.clamp_to_arena(self.player.pos + dir.scale(dist), radius)
+                self.clamp_to_arena(self.player.pos + dir * dist, radius)
             };
 
             self.hazards.push(HazardZone {
@@ -926,9 +922,9 @@ impl SurvivorSimulation {
             .find_nearest_enemy_pos(self.player.pos, 24.0)
             .map_or_else(
                 || Vec2::from_angle(self.player.yaw),
-                |target| (target - self.player.pos).normalized_or_zero(),
+                |target| (target - self.player.pos).normalize_or_zero(),
             );
-        let base_angle = base_dir.angle_rad();
+        let base_angle = vec2_angle_rad(base_dir);
 
         for i in 0..count {
             let offset = (i as f32 - (count as f32 - 1.0) * 0.5) * 0.26;
@@ -938,8 +934,8 @@ impl SurvivorSimulation {
                 weapon: WeaponKind::PiercingLance,
                 behavior: ProjectileBehavior::Boomerang { returning: false },
                 prev_pos: self.player.pos,
-                pos: self.player.pos + dir.scale(0.8),
-                vel: dir.scale(speed),
+                pos: self.player.pos + dir * 0.8,
+                vel: dir * speed,
                 speed,
                 radius: 0.44 * stats.area_multiplier,
                 damage,
@@ -971,9 +967,9 @@ impl SurvivorSimulation {
             };
             let hit_r = radius + enemy.radius;
             let delta = enemy.pos - origin;
-            if delta.length_sq() <= hit_r * hit_r {
-                let dir = delta.normalized_or_zero();
-                self.damage_enemy_by_index(idx, damage, dir.scale(8.5), stats.crit_chance);
+            if delta.length_squared() <= hit_r * hit_r {
+                let dir = delta.normalize_or_zero();
+                self.damage_enemy_by_index(idx, damage, dir * 8.5, stats.crit_chance);
             }
         }
 
@@ -988,13 +984,7 @@ impl SurvivorSimulation {
             color: [0.68, 0.42, 1.0],
             visual_only: true,
         });
-        self.spawn_burst_particles(
-            Vec3::from_xz(origin, 0.45),
-            10,
-            [0.72, 0.48, 1.0],
-            6.0,
-            0.35,
-        );
+        self.spawn_burst_particles(vec3_from_xz(origin, 0.45), 10, [0.72, 0.48, 1.0], 6.0, 0.35);
         self.audio_bus.push(AudioEvent::WeaponFired {
             weapon: WeaponKind::PulseNova,
         });
@@ -1023,9 +1013,9 @@ impl SurvivorSimulation {
                         if let Some(target) =
                             find_nearest_enemy_in(&self.enemies, current_pos, 18.0)
                         {
-                            let desired = (target - current_pos).normalized_or_zero().scale(speed);
+                            let desired = (target - current_pos).normalize_or_zero() * speed;
                             let blended = proj.vel.lerp(desired, (turn_rate * dt).min(1.0));
-                            proj.vel = blended.normalized_or_zero().scale(speed);
+                            proj.vel = blended.normalize_or_zero() * speed;
                         }
                     }
                     ProjectileBehavior::Boomerang { ref mut returning } => {
@@ -1034,9 +1024,9 @@ impl SurvivorSimulation {
                             proj.hit_targets.clear();
                         }
                         if *returning {
-                            let to_player = (self.player.pos - proj.pos).normalized_or_zero();
-                            proj.vel = to_player.scale(proj.speed * 1.15);
-                            if proj.pos.distance_sq(self.player.pos) <= 1.2 * 1.2 {
+                            let to_player = (self.player.pos - proj.pos).normalize_or_zero();
+                            proj.vel = to_player * (proj.speed * 1.15);
+                            if proj.pos.distance_squared(self.player.pos) <= 1.2 * 1.2 {
                                 remove_proj = true;
                             }
                         }
@@ -1044,7 +1034,7 @@ impl SurvivorSimulation {
                     ProjectileBehavior::EnemyShot => {}
                 }
 
-                proj.pos = proj.pos + proj.vel.scale(dt);
+                proj.pos += proj.vel * dt;
                 (
                     proj.prev_pos,
                     proj.pos,
@@ -1088,7 +1078,7 @@ impl SurvivorSimulation {
                             if enemy.hp <= 0.0 {
                                 continue;
                             }
-                            let enemy_uid = enemy.entity.to_u64();
+                            let enemy_uid = enemy.entity.to_bits().get();
                             let enemy_pos = enemy.pos;
                             let enemy_radius = enemy.radius;
                             if self.projectiles[idx].hit_targets.contains(&enemy_uid) {
@@ -1102,12 +1092,12 @@ impl SurvivorSimulation {
                             )
                             .is_some()
                             {
-                                let dir = self.projectiles[idx].vel.normalized_or_zero();
+                                let dir = self.projectiles[idx].vel.normalize_or_zero();
                                 self.projectiles[idx].hit_targets.push(enemy_uid);
                                 self.damage_enemy_by_index(
                                     enemy_idx,
                                     damage,
-                                    dir.scale(knockback),
+                                    dir * knockback,
                                     stats.crit_chance,
                                 );
 
@@ -1134,7 +1124,7 @@ impl SurvivorSimulation {
                     self.grid_scratch.iter().map(|&v| v as usize).collect();
                 for enemy_idx in splash_targets {
                     if let Some(enemy) = self.enemies.get(enemy_idx)
-                        && enemy.pos.distance_sq(center) <= 2.8 * 2.8
+                        && enemy.pos.distance_squared(center) <= 2.8 * 2.8
                     {
                         self.damage_enemy_by_index(
                             enemy_idx,
@@ -1145,7 +1135,7 @@ impl SurvivorSimulation {
                     }
                 }
                 self.spawn_burst_particles(
-                    Vec3::from_xz(center, 0.55),
+                    vec3_from_xz(center, 0.55),
                     5,
                     [0.60, 0.95, 1.0],
                     4.5,
@@ -1192,19 +1182,19 @@ impl SurvivorSimulation {
                     };
                     let hit_r = zone.radius + enemy.radius;
                     let delta = enemy.pos - zone.center;
-                    if delta.length_sq() <= hit_r * hit_r {
-                        let dir = delta.normalized_or_zero();
+                    if delta.length_squared() <= hit_r * hit_r {
+                        let dir = delta.normalize_or_zero();
                         self.damage_enemy_by_index(
                             enemy_idx,
                             zone.damage,
-                            dir.scale(zone.knockback),
+                            dir * zone.knockback,
                             stats.crit_chance,
                         );
                     }
                 }
                 self.add_camera_shake(0.36);
                 self.spawn_burst_particles(
-                    Vec3::from_xz(zone.center, 0.4),
+                    vec3_from_xz(zone.center, 0.4),
                     14,
                     zone.color,
                     7.2,
@@ -1212,12 +1202,12 @@ impl SurvivorSimulation {
                 );
             } else {
                 let hit_r = zone.radius + self.config.player_radius;
-                if self.player.pos.distance_sq(zone.center) <= hit_r * hit_r {
+                if self.player.pos.distance_squared(zone.center) <= hit_r * hit_r {
                     self.damage_player(zone.damage, &stats);
                 }
                 self.add_camera_shake(0.42);
                 self.spawn_burst_particles(
-                    Vec3::from_xz(zone.center, 0.35),
+                    vec3_from_xz(zone.center, 0.35),
                     14,
                     [1.0, 0.22, 0.28],
                     6.5,
@@ -1243,7 +1233,7 @@ impl SurvivorSimulation {
             self.audio_bus
                 .push(AudioEvent::EnemyDefeated { kind: dead.kind });
             self.spawn_burst_particles(
-                Vec3::from_xz(dead.pos, dead.radius * 0.8),
+                vec3_from_xz(dead.pos, dead.radius * 0.8),
                 if dead.kind == EnemyKind::Boss {
                     28
                 } else if dead.is_elite {
@@ -1290,9 +1280,9 @@ impl SurvivorSimulation {
 
             let to_player = player_pos - enemy.pos;
             let dist = to_player.length();
-            let dir = to_player.normalized_or_zero();
-            if dir.length_sq() > 1e-4 {
-                enemy.yaw = dir.angle_rad();
+            let dir = to_player.normalize_or_zero();
+            if dir.length_squared() > 1e-4 {
+                enemy.yaw = vec2_angle_rad(dir);
             }
 
             let move_vel = match enemy.kind {
@@ -1303,9 +1293,9 @@ impl SurvivorSimulation {
                         enemy_shots.push((enemy.pos, dir, 12.0));
                     }
                     if dist > 8.5 {
-                        dir.scale(enemy.move_speed)
+                        dir * enemy.move_speed
                     } else if dist < 5.5 {
-                        dir.scale(-enemy.move_speed * 0.55)
+                        dir * (-enemy.move_speed * 0.55)
                     } else {
                         Vec2::ZERO
                     }
@@ -1315,7 +1305,7 @@ impl SurvivorSimulation {
                     if enemy.special_timer <= 0.0 {
                         enemy.special_timer = 3.6;
                         boss_telegraphs.push(player_pos);
-                        let flank = Vec2::from_angle(enemy.yaw + 0.9).scale(3.6);
+                        let flank = Vec2::from_angle(enemy.yaw + 0.9) * 3.6;
                         boss_telegraphs.push(player_pos + flank);
                         boss_telegraphs.push(player_pos - flank);
                     }
@@ -1327,16 +1317,16 @@ impl SurvivorSimulation {
                             enemy_shots.push((enemy.pos, Vec2::from_angle(angle), 16.0));
                         }
                     }
-                    dir.scale(enemy.move_speed)
+                    dir * enemy.move_speed
                 }
-                _ => dir.scale(enemy.move_speed),
+                _ => dir * enemy.move_speed,
             };
 
-            enemy.pos = enemy.pos + (move_vel + enemy.knockback_vel).scale(dt);
-            enemy.knockback_vel = enemy.knockback_vel.scale(damping);
+            enemy.pos += (move_vel + enemy.knockback_vel) * dt;
+            enemy.knockback_vel *= damping;
 
             let touch_r = enemy.radius + self.config.player_radius;
-            if enemy.pos.distance_sq(player_pos) <= touch_r * touch_r {
+            if enemy.pos.distance_squared(player_pos) <= touch_r * touch_r {
                 contact_damage = contact_damage.max(enemy.contact_damage);
             }
         }
@@ -1373,8 +1363,8 @@ impl SurvivorSimulation {
                 weapon: WeaponKind::ArcBolt,
                 behavior: ProjectileBehavior::EnemyShot,
                 prev_pos: origin,
-                pos: origin + dir.scale(0.75),
-                vel: dir.scale(9.2),
+                pos: origin + dir * 0.75,
+                vel: dir * 9.2,
                 speed: 9.2,
                 radius: 0.32,
                 damage,
@@ -1413,7 +1403,7 @@ impl SurvivorSimulation {
             gem.pull_timer = 0.0;
         }
         // 2. 必掉生命回复宝箱道具与额外高价值经验宝石。
-        let heal_entity = self.world.spawn();
+        let heal_entity = self.world.spawn(());
         self.heal_pickups.push(HealPickupEntity {
             entity: heal_entity,
             pos: origin,
@@ -1433,11 +1423,8 @@ impl SurvivorSimulation {
             }
             return;
         }
-        let entity = self.world.spawn();
-        let scatter = self
-            .rng
-            .unit_circle_dir()
-            .scale(self.rng.range_f32(1.4, 3.6));
+        let entity = self.world.spawn(());
+        let scatter = self.rng.unit_circle_dir() * self.rng.range_f32(1.4, 3.6);
         self.xp_gems.push(XpGemEntity {
             entity,
             prev_pos: origin,
@@ -1478,10 +1465,10 @@ impl SurvivorSimulation {
                             }
                         }
                     }
-                    gem.pos = gem.pos + gem.vel.scale(dt);
-                    gem.vel = gem.vel.scale((-6.0 * dt).exp());
+                    gem.pos += gem.vel * dt;
+                    gem.vel *= (-6.0 * dt).exp();
 
-                    if gem.pos.distance_sq(player_pos) <= magnet_r_sq {
+                    if gem.pos.distance_squared(player_pos) <= magnet_r_sq {
                         gem.magnetized = true;
                         gem.pull_timer = 0.0;
                     }
@@ -1490,17 +1477,17 @@ impl SurvivorSimulation {
                 // 磁铁吸附轨迹：前 0.08s 轻微后拉蓄力，随后高速加速飞向玩家。
                 if gem.magnetized {
                     gem.pull_timer += dt;
-                    let to_player = (player_pos - gem.pos).normalized_or_zero();
+                    let to_player = (player_pos - gem.pos).normalize_or_zero();
                     let pull_speed = if gem.pull_timer < 0.08 {
                         -2.2
                     } else {
                         11.5 + gem.pull_timer * 26.0
                     };
-                    gem.pos = gem.pos + to_player.scale(pull_speed * dt);
+                    gem.pos += to_player * (pull_speed * dt);
                     gem.height = gem.height.lerp_f32(0.45, (10.0 * dt).min(1.0));
                 }
 
-                if gem.pos.distance_sq(player_pos) <= collect_r_sq {
+                if gem.pos.distance_squared(player_pos) <= collect_r_sq {
                     collected = true;
                     xp_gain = gem.value;
                 }
@@ -1520,13 +1507,14 @@ impl SurvivorSimulation {
         while h_idx < self.heal_pickups.len() {
             self.heal_pickups[h_idx].bob_phase += dt * 4.0;
             let pickup_pos = self.heal_pickups[h_idx].pos;
-            if pickup_pos.distance_sq(player_pos) <= (self.config.player_radius + 0.9).powi(2) {
+            if pickup_pos.distance_squared(player_pos) <= (self.config.player_radius + 0.9).powi(2)
+            {
                 let pickup = self.heal_pickups.swap_remove(h_idx);
                 let _ = self.world.despawn(pickup.entity);
                 self.player.hp = (self.player.hp + pickup.heal_amount).min(self.player.max_hp);
                 self.audio_bus.push(AudioEvent::XpCollected);
                 self.spawn_burst_particles(
-                    Vec3::from_xz(pickup.pos, 0.5),
+                    vec3_from_xz(pickup.pos, 0.5),
                     10,
                     [0.25, 1.0, 0.55],
                     4.2,
@@ -1548,7 +1536,7 @@ impl SurvivorSimulation {
                 continue;
             }
             p.vel.y -= p.gravity * dt;
-            p.pos = p.pos + p.vel.scale(dt);
+            p.pos += p.vel * dt;
             if p.pos.y < 0.05 {
                 p.pos.y = 0.05;
                 p.vel.y = -p.vel.y * 0.25;
@@ -1581,7 +1569,7 @@ impl SurvivorSimulation {
         enemy.hp -= damage;
         enemy.hit_flash = 1.0;
         let resist = (1.0 - enemy.knockback_resist).clamp(0.05, 1.0);
-        enemy.knockback_vel = enemy.knockback_vel + knockback.scale(resist);
+        enemy.knockback_vel += knockback * resist;
         self.audio_bus.push(AudioEvent::EnemyHit { critical });
     }
 
@@ -1599,7 +1587,7 @@ impl SurvivorSimulation {
             amount: final_damage,
         });
         self.spawn_burst_particles(
-            Vec3::from_xz(self.player.pos, 0.75),
+            vec3_from_xz(self.player.pos, 0.75),
             10,
             [1.0, 0.25, 0.25],
             5.0,
@@ -1660,9 +1648,9 @@ impl SurvivorSimulation {
         );
 
         entities.push(RenderEntitySnapshot {
-            id: self.player.entity.to_u64(),
+            id: self.player.entity.to_bits().get(),
             kind: RenderEntityKind::Player,
-            position: Vec3::from_xz(interp_player, 0.0),
+            position: vec3_from_xz(interp_player, 0.0),
             yaw_rad: interp_yaw,
             radius: self.config.player_radius,
             hit_flash: self.player.hit_flash,
@@ -1676,9 +1664,9 @@ impl SurvivorSimulation {
         for enemy in &self.enemies {
             let pos = enemy.prev_pos.lerp(enemy.pos, alpha);
             entities.push(RenderEntitySnapshot {
-                id: enemy.entity.to_u64(),
+                id: enemy.entity.to_bits().get(),
                 kind: RenderEntityKind::Enemy(enemy.kind),
-                position: Vec3::from_xz(pos, 0.0),
+                position: vec3_from_xz(pos, 0.0),
                 yaw_rad: enemy.yaw,
                 radius: enemy.radius,
                 hit_flash: enemy.hit_flash,
@@ -1689,9 +1677,9 @@ impl SurvivorSimulation {
         for gem in &self.xp_gems {
             let pos = gem.prev_pos.lerp(gem.pos, alpha);
             entities.push(RenderEntitySnapshot {
-                id: gem.entity.to_u64(),
+                id: gem.entity.to_bits().get(),
                 kind: RenderEntityKind::XpGem,
-                position: Vec3::from_xz(pos, gem.height),
+                position: vec3_from_xz(pos, gem.height),
                 yaw_rad: self.elapsed_secs * 2.5,
                 radius: if gem.value >= 10 { 0.34 } else { 0.24 },
                 hit_flash: 0.0,
@@ -1705,9 +1693,9 @@ impl SurvivorSimulation {
 
         for pickup in &self.heal_pickups {
             entities.push(RenderEntitySnapshot {
-                id: pickup.entity.to_u64(),
+                id: pickup.entity.to_bits().get(),
                 kind: RenderEntityKind::PickupHeal,
-                position: Vec3::from_xz(pickup.pos, 0.3 + pickup.bob_phase.sin() * 0.12),
+                position: vec3_from_xz(pickup.pos, 0.3 + pickup.bob_phase.sin() * 0.12),
                 yaw_rad: self.elapsed_secs * 1.8,
                 radius: 0.42,
                 hit_flash: 0.0,
@@ -1717,9 +1705,9 @@ impl SurvivorSimulation {
 
         for prop in &self.props {
             entities.push(RenderEntitySnapshot {
-                id: prop.entity.to_u64(),
+                id: prop.entity.to_bits().get(),
                 kind: RenderEntityKind::Prop,
-                position: Vec3::from_xz(prop.pos, 0.0),
+                position: vec3_from_xz(prop.pos, 0.0),
                 yaw_rad: 0.0,
                 radius: prop.radius,
                 hit_flash: 0.0,
@@ -1731,11 +1719,11 @@ impl SurvivorSimulation {
         let mut projectiles = Vec::with_capacity(self.projectiles.len() + 6);
         for proj in &self.projectiles {
             let pos = proj.prev_pos.lerp(proj.pos, alpha);
-            let dir_2d = proj.vel.normalized_or_zero();
+            let dir_2d = proj.vel.normalize_or_zero();
             projectiles.push(ProjectileSnapshot {
                 weapon: proj.weapon,
-                position: Vec3::from_xz(pos, 0.55),
-                direction: Vec3::from_xz(dir_2d, 0.0),
+                position: vec3_from_xz(pos, 0.55),
+                direction: vec3_from_xz(dir_2d, 0.0),
                 radius: proj.radius,
                 color: proj.color,
             });
@@ -1762,12 +1750,12 @@ impl SurvivorSimulation {
             let spin = if evolved { 1.65 } else { 1.0 };
             for b in 0..count {
                 let angle = self.orbit_angle * spin + (b as f32) * (TAU / count as f32);
-                let blade_pos = interp_player + Vec2::from_angle(angle).scale(orbit_r);
+                let blade_pos = interp_player + Vec2::from_angle(angle) * orbit_r;
                 let tangent = Vec2::from_angle(angle + std::f32::consts::FRAC_PI_2);
                 projectiles.push(ProjectileSnapshot {
                     weapon: WeaponKind::OrbitBlade,
-                    position: Vec3::from_xz(blade_pos, 0.65),
-                    direction: Vec3::from_xz(tangent, 0.0),
+                    position: vec3_from_xz(blade_pos, 0.65),
+                    direction: vec3_from_xz(tangent, 0.0),
                     radius: (if evolved { 0.62 } else { 0.46 }) * stats.area_multiplier,
                     color: if evolved {
                         [1.0, 0.42, 0.92]
@@ -1796,7 +1784,7 @@ impl SurvivorSimulation {
                 let altitude = (1.0 - progress) * 14.0 + 0.55;
                 projectiles.push(ProjectileSnapshot {
                     weapon: WeaponKind::MeteorOrb,
-                    position: Vec3::from_xz(hazard.center, altitude),
+                    position: vec3_from_xz(hazard.center, altitude),
                     direction: Vec3::new(0.0, -1.0, 0.0),
                     radius: (hazard.radius * 0.22).clamp(0.38, 0.85),
                     color: [1.0, 0.54, 0.16],
@@ -1808,7 +1796,7 @@ impl SurvivorSimulation {
             .hazards
             .iter()
             .map(|h| TelegraphRingSnapshot {
-                center: Vec3::from_xz(h.center, 0.05),
+                center: vec3_from_xz(h.center, 0.05),
                 radius: h.radius,
                 progress: (h.elapsed / h.duration.max(1e-4)).clamp(0.0, 1.0),
                 color: h.color,
@@ -1827,7 +1815,7 @@ impl SurvivorSimulation {
             elapsed_secs: self.elapsed_secs,
             arena_half_extent: self.config.arena_half_extent,
             camera_target: CameraTarget {
-                focus: Vec3::from_xz(interp_player, 0.0),
+                focus: vec3_from_xz(interp_player, 0.0),
                 offset: CameraTarget::default().offset,
                 shake_intensity: effective_shake,
             },
@@ -1909,12 +1897,6 @@ impl GameSimulation for SurvivorSimulation {
             }
         }
 
-        if let Some(card_idx) = input.select_card_hotkey
-            && self.phase == GamePhase::LevelUp
-        {
-            self.apply_upgrade_choice(usize::from(card_idx));
-        }
-
         if input.confirm_pressed {
             match self.phase {
                 GamePhase::Title => self.apply_action(UiAction::StartGame),
@@ -1961,8 +1943,8 @@ fn build_arena_props(world: &mut World, arena_half_extent: f32) -> Vec<ArenaProp
     for i in 0..8 {
         let angle = (i as f32) * (TAU / 8.0);
         props.push(ArenaProp {
-            entity: world.spawn(),
-            pos: Vec2::from_angle(angle).scale(ring),
+            entity: world.spawn(()),
+            pos: Vec2::from_angle(angle) * ring,
             radius: 1.1,
         });
     }
@@ -1989,11 +1971,23 @@ fn find_nearest_enemy_in(enemies: &[EnemyEntity], origin: Vec2, max_radius: f32)
         if enemy.hp <= 0.0 {
             continue;
         }
-        let d_sq = origin.distance_sq(enemy.pos);
+        let d_sq = origin.distance_squared(enemy.pos);
         if d_sq < best_dist_sq {
             best_dist_sq = d_sq;
             best_pos = Some(enemy.pos);
         }
     }
     best_pos
+}
+
+/// 由水平面 XZ 坐标与高度 Y 构造三维向量。
+#[inline]
+const fn vec3_from_xz(xz: Vec2, y: f32) -> Vec3 {
+    Vec3::new(xz.x, y, xz.y)
+}
+
+/// 计算二维向量的极角（弧度，`atan2(y, x)`）。
+#[inline]
+fn vec2_angle_rad(v: Vec2) -> f32 {
+    v.y.atan2(v.x)
 }

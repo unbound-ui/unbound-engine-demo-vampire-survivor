@@ -319,17 +319,11 @@ fn full_state_machine_transitions_cover_title_playing_pause_levelup_victory_defe
     sim.apply_action(UiAction::ResumeGame);
     assert_eq!(sim.phase(), GamePhase::Playing);
 
-    // Playing -> LevelUp -> Playing (via hotkey)
+    // Playing -> LevelUp -> Playing (via UiAction::SelectUpgrade)
     let xp_needed = sim.snapshot().hud.xp_next;
     sim.grant_xp(xp_needed);
     assert_eq!(sim.phase(), GamePhase::LevelUp);
-    let _ = sim.tick(
-        1.0 / 60.0,
-        &InputState {
-            select_card_hotkey: Some(1),
-            ..InputState::default()
-        },
-    );
+    sim.apply_action(UiAction::SelectUpgrade(1));
     assert_eq!(sim.phase(), GamePhase::Playing);
 
     // Playing -> Victory (survive match_duration_secs)
@@ -359,7 +353,7 @@ fn full_state_machine_transitions_cover_title_playing_pause_levelup_victory_defe
     });
     defeat_sim.apply_action(UiAction::StartGame);
     for i in 0..8 {
-        let offset = Vec2::from_angle(i as f32).scale(0.5);
+        let offset = Vec2::from_angle(i as f32) * 0.5;
         let _ = defeat_sim.spawn_enemy_at(EnemyKind::Brute, offset, false);
     }
     for _ in 0..90 {
@@ -398,7 +392,7 @@ fn stress_simulation_handles_over_200_concurrent_entities_cleanly() {
     for i in 0..220 {
         let ring = 6.0 + (i / 24) as f32 * 1.4;
         let angle = (i % 24) as f32 * (std::f32::consts::TAU / 24.0);
-        let pos = Vec2::from_angle(angle).scale(ring);
+        let pos = Vec2::from_angle(angle) * ring;
         let _ = sim.spawn_enemy_at(kinds[i % kinds.len()], pos, i % 55 == 0);
     }
     assert!(sim.enemy_count() >= 220);
