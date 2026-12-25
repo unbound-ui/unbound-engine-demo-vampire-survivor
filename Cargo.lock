@@ -3452,7 +3452,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "unbound-3d-host",
  "unbound-3d-ui",
@@ -3475,7 +3475,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-animation"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "bytemuck",
  "glam 0.33.12",
@@ -3487,7 +3487,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-assets"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -3499,7 +3499,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-audio"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "kira",
  "unbound-engine-core",
@@ -3508,7 +3508,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-core"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "glam 0.33.12",
  "hecs",
@@ -3531,7 +3531,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-input"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "unbound-engine-core",
 ]
@@ -3539,7 +3539,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-macros"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3549,7 +3549,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-nav"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "blake3",
  "glam 0.33.12",
@@ -3561,7 +3561,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-persist"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -3577,7 +3577,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-physics"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "blake3",
  "glam 0.33.12",
@@ -3590,7 +3590,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-render"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "bytemuck",
  "unbound-3d-core",
@@ -3603,7 +3603,7 @@ dependencies = [
 [[package]]
 name = "unbound-engine-ui"
 version = "0.1.0"
-source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=9e85531a7d10391c254d691719adb282334ed5b1#9e85531a7d10391c254d691719adb282334ed5b1"
+source = "git+https://github.com/unbound-ui/unbound-engine.git?rev=cdc9d38a932008f3b3171409feb7eed8bef0e74b#cdc9d38a932008f3b3171409feb7eed8bef0e74b"
 dependencies = [
  "unbound-3d-ui",
  "unbound-app",

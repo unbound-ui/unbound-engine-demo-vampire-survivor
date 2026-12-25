@@ -488,7 +488,15 @@ impl ProceduralAudioBackend {
     /// 创建接入实时操作系统音频输出流的程序化合成后端；若无可用声卡则优雅降级为仅合成不崩溃。
     #[must_use]
     pub fn new_live_output(fallback_sample_rate_hz: u32) -> Self {
-        let output = AudioOutputHandle::try_open_default();
+        Self::with_output_handle(
+            AudioOutputHandle::try_open_default(),
+            fallback_sample_rate_hz,
+        )
+    }
+
+    /// 使用指定的 [`AudioOutputHandle`] 构造程序化合成后端（供实时输出与离屏 mock 回归测试复用）。
+    #[must_use]
+    pub fn with_output_handle(output: AudioOutputHandle, fallback_sample_rate_hz: u32) -> Self {
         let sample_rate_hz = output
             .device_sample_rate_hz()
             .unwrap_or(fallback_sample_rate_hz);
@@ -513,6 +521,12 @@ impl ProceduralAudioBackend {
     #[must_use]
     pub fn has_live_output(&self) -> bool {
         self.output.is_active()
+    }
+
+    /// 返回已成功推送至底层实时输出句柄的声部计数。
+    #[must_use]
+    pub fn pushed_voice_count(&self) -> u64 {
+        self.output.pushed_voice_count()
     }
 
     /// 返回合成器当前采样率（Hz）。
@@ -581,5 +595,37 @@ impl AudioBackend<AudioEvent> for ProceduralAudioBackend {
                 pcm_samples,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AudioBackend, AudioEvent, AudioMixerState, AudioOutputHandle, ProceduralAudioBackend,
+    };
+    use unbound_engine::audio::DEFAULT_SAMPLE_RATE_HZ;
+
+    #[test]
+    fn procedural_backend_pushes_pcm_to_active_kira_output_handle() {
+        let output = AudioOutputHandle::try_open_mock();
+        assert!(
+            output.is_active(),
+            "mock kira output handle should be active"
+        );
+        let mut backend =
+            ProceduralAudioBackend::with_output_handle(output, DEFAULT_SAMPLE_RATE_HZ);
+        assert!(backend.has_live_output());
+
+        let mixer = AudioMixerState::default();
+        backend.play_events(&[AudioEvent::UiConfirm, AudioEvent::XpCollected], &mixer);
+
+        assert_eq!(backend.pushed_voice_count(), 2);
+        assert_eq!(backend.rendered_cues().len(), 2);
+        assert!(
+            backend
+                .rendered_cues()
+                .iter()
+                .all(|cue| !cue.pcm_samples.is_empty())
+        );
     }
 }

@@ -14,7 +14,7 @@ name = "survivor-demo"
 path = "src/main.rs"
 
 [dependencies]
-unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "9e85531a7d10391c254d691719adb282334ed5b1" }
+unbound-engine = { git = "https://github.com/unbound-ui/unbound-engine.git", rev = "cdc9d38a932008f3b3171409feb7eed8bef0e74b" }
 unbound-3d-core = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "321862a96cca80fec4e7e21073179e0287a95282" }
 unbound-3d-host = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "321862a96cca80fec4e7e21073179e0287a95282" }
 unbound-3d-ui = { git = "https://github.com/unbound-ui/unbound-3d.git", rev = "321862a96cca80fec4e7e21073179e0287a95282", features = ["host-bridge"] }
