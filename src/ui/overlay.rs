@@ -8,13 +8,13 @@ use unbound_app::prelude::{
 use unbound_app::{Edges, ViewBuilder};
 
 use crate::ui::controller::{SurvivorUiController, UiScreen};
+use crate::ui::dash::DashCooldownHud;
 use crate::ui::i18n::SurvivorStrings;
 use crate::ui::viewmodel::{
     HudViewModel, LevelUpViewModel, PauseMenuViewModel, SummaryViewModel, TitleMenuViewModel,
     UpgradeCardCategory, build_hud_view_model, build_level_up_view_model, build_pause_view_model,
     build_summary_view_model,
 };
-use unbound_engine::ui::DashCooldownHud;
 
 /// 所有可交互覆层按钮与容器的稳定控件键定义（用于点击路由与无头测试断言）。
 pub mod widget_keys {

@@ -6,8 +6,8 @@ use crate::contracts::{
 };
 use unbound_i18n::{Locale, global_locale};
 
+use crate::ui::dash::DashCooldownHud;
 use crate::ui::i18n::{LocalePreference, SurvivorStrings};
-use unbound_engine::ui::DashCooldownHud;
 
 /// 标准单局生存目标倒计时（5 分钟 = 300 秒）。
 pub const SURVIVAL_TARGET_SECS: f32 = 300.0;

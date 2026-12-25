@@ -14,6 +14,7 @@ use crate::ui::{
     InputMapper, LocalePreference, SurvivorOverlayBuilder, SurvivorStrings, SurvivorUiController,
     save_default_locale_preference, widget_keys,
 };
+use unbound_app::AppKey;
 use unbound_engine::gpu::ViewportId;
 use unbound_engine::prelude::{
     AppContext, AppEvent, Application, Dim, DirtyFlags, EventOutcome, RawNodeDesc, ViewBuilder,
@@ -263,7 +264,6 @@ impl SurvivorApp {
             aim_dir: if is_playing { raw_input.aim_dir } else { None },
             pause_pressed: false,
             confirm_pressed: was_playing && is_playing && raw_input.confirm_pressed,
-            select_card_hotkey: None,
         };
 
         let output = state.simulation.tick(safe_dt, &sim_input);
@@ -348,6 +348,14 @@ impl Application for SurvivorApp {
                 if pressed && state.simulation.phase() != GamePhase::Playing {
                     let edge_input = state.input_mapper.sample_and_clear_edges();
                     state.ui_controller.handle_input_edges(&edge_input);
+                    if let Some(card_idx) = match key {
+                        AppKey::Character('1') => Some(0),
+                        AppKey::Character('2') => Some(1),
+                        AppKey::Character('3') => Some(2),
+                        _ => None,
+                    } {
+                        let _ = state.ui_controller.handle_card_hotkey(card_idx);
+                    }
                     let acted = Self::drain_and_apply_ui_actions(state, ctx);
                     if acted {
                         return EventOutcome::new(DirtyFlags::ALL);

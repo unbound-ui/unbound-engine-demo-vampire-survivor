@@ -569,7 +569,7 @@ fn qa_wave4_200_plus_entities_batching_and_simulation_perf_baseline() {
     for i in 0..240_usize {
         let ring = 7.5 + (i / 24) as f32 * 1.3;
         let angle = (i % 24) as f32 * (std::f32::consts::TAU / 24.0);
-        let pos = Vec2::from_angle(angle).scale(ring);
+        let pos = Vec2::from_angle(angle) * ring;
         let _ = sim.spawn_enemy_at(kinds[i % kinds.len()], pos, i % 60 == 0);
     }
 

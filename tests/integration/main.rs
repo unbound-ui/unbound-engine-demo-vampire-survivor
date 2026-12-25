@@ -304,7 +304,7 @@ fn boss_victory_defeat_and_zero_residue_restart() {
         let sim = &mut defeat_harness.runtime_mut().state_mut().simulation;
         let player_pos = sim.player_position();
         for i in 0..8 {
-            let offset = Vec2::from_angle(i as f32 * 0.8).scale(0.3);
+            let offset = Vec2::from_angle(i as f32 * 0.8) * 0.3;
             let _ = sim.spawn_enemy_at(EnemyKind::Brute, player_pos + offset, false);
         }
     }
@@ -347,7 +347,7 @@ fn stress_220_entities_batching_and_scene_snapshot_stability() {
         for i in 0..220 {
             let ring = 7.0 + (i / 24) as f32 * 1.4;
             let angle = (i % 24) as f32 * (std::f32::consts::TAU / 24.0);
-            let pos = Vec2::from_angle(angle).scale(ring);
+            let pos = Vec2::from_angle(angle) * ring;
             let _ = sim.spawn_enemy_at(kinds[i % kinds.len()], pos, i % 55 == 0);
         }
     }

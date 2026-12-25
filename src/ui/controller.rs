@@ -4,6 +4,7 @@ use crate::contracts::{GamePhase, HudSnapshot, InputState, UiAction};
 use unbound_3d_ui::ViewportId;
 use unbound_i18n::Locale;
 
+use crate::ui::dash::{DEFAULT_DASH_COOLDOWN_SECS, DashCooldownHud, DashCooldownTracker};
 use crate::ui::i18n::LocalePreference;
 use crate::ui::overlay::resolve_widget_action;
 use crate::ui::viewmodel::{
@@ -11,7 +12,6 @@ use crate::ui::viewmodel::{
     build_hud_view_model_for_locale, build_level_up_view_model_for_locale,
     build_pause_view_model_for_locale, build_summary_view_model_for_locale,
 };
-use unbound_engine::ui::{DashCooldownHud, DashCooldownTracker};
 
 /// 根据 [`GamePhase`] 映射的 UI 界面标识。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -85,7 +85,7 @@ impl SurvivorUiController {
             master_volume: 0.8,
             muted: false,
             available_upgrade_cards: 3,
-            dash_tracker: DashCooldownTracker::new(unbound_engine::ui::DEFAULT_DASH_COOLDOWN_SECS),
+            dash_tracker: DashCooldownTracker::new(DEFAULT_DASH_COOLDOWN_SECS),
             pending_actions: Vec::new(),
         }
     }
@@ -203,6 +203,16 @@ impl SurvivorUiController {
         Some(action)
     }
 
+    /// 处理升级三选一快捷数字键（`0..=2`）。
+    pub fn handle_card_hotkey(&mut self, card_index: usize) -> bool {
+        if self.screen == UiScreen::LevelUpModal && card_index < self.available_upgrade_cards {
+            self.enqueue_action(UiAction::SelectUpgrade(card_index));
+            true
+        } else {
+            false
+        }
+    }
+
     /// 根据当前界面与快捷键边沿生成对应的默认 UI 动作。
     pub fn handle_input_edges(&mut self, input: &InputState) {
         match self.screen {
@@ -220,13 +230,7 @@ impl SurvivorUiController {
             UiScreen::PauseMenu if input.pause_pressed => {
                 self.enqueue_action(UiAction::ResumeGame);
             }
-            UiScreen::LevelUpModal => {
-                if let Some(idx) = input.select_card_hotkey
-                    && usize::from(idx) < self.available_upgrade_cards
-                {
-                    self.enqueue_action(UiAction::SelectUpgrade(usize::from(idx)));
-                }
-            }
+
             UiScreen::VictorySummary | UiScreen::DefeatSummary if input.confirm_pressed => {
                 self.enqueue_action(UiAction::RestartGame);
             }
