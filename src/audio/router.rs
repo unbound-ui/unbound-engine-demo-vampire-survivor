@@ -1,5 +1,3 @@
-//! 冻结契约 [`AudioEvent`] 到程序化音效配方的路由与无头混音后端。
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -10,40 +8,27 @@ use unbound_engine::audio::AudioMixerState;
 use unbound_engine::audio::output::AudioOutputHandle;
 use unbound_engine::audio::synth::{Envelope, ProceduralSynth, SfxPatch, SfxVoiceSpec, Waveform};
 
-/// 音效逻辑分组声道。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SfxChannel {
-    /// 武器发射音效声道。
     Weapon,
-    /// 受击、击杀与受伤战斗声道。
     Combat,
-    /// 经验与道具拾取声道。
     Pickup,
-    /// 菜单与升级选卡交互声道。
     Ui,
-    /// 升级与胜利/失败阶段切换音乐提示声道。
     Fanfare,
 }
 
-/// 路由解析后的单条音效描述。
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutedSfx {
-    /// 目标声道。
     pub channel: SfxChannel,
-    /// 同类事件建议最小去抖间隔（秒）。
     pub min_interval_secs: f32,
-    /// 调度优先级（数值越大越不易被限流丢弃）。
     pub priority: u8,
-    /// 程序化合成配方。
     pub patch: SfxPatch,
 }
 
-/// 将冻结契约 [`AudioEvent`] 映射为程序化 [`RoutedSfx`] 的无状态路由器。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct AudioEventRouter;
 
 impl AudioEventRouter {
-    /// 将单条 [`AudioEvent`] 路由为对应的 [`RoutedSfx`]。
     #[must_use]
     pub fn route(event: AudioEvent) -> RoutedSfx {
         match event {
@@ -127,7 +112,6 @@ impl AudioEventRouter {
     }
 }
 
-/// 路由各类武器发射音效。
 fn route_weapon_fired(weapon: WeaponKind) -> RoutedSfx {
     let (name, waveform, start_hz, end_hz, duration_secs, gain) = match weapon {
         WeaponKind::ArcBolt => (
@@ -184,7 +168,6 @@ fn route_weapon_fired(weapon: WeaponKind) -> RoutedSfx {
     }
 }
 
-/// 路由敌人受击音效。
 fn route_enemy_hit(critical: bool) -> RoutedSfx {
     if critical {
         RoutedSfx {
@@ -236,7 +219,6 @@ fn route_enemy_hit(critical: bool) -> RoutedSfx {
     }
 }
 
-/// 路由敌人被击败音效（Boss 拥有更厚重的双声部爆炸）。
 fn route_enemy_defeated(kind: EnemyKind) -> RoutedSfx {
     if kind == EnemyKind::Boss {
         return RoutedSfx {
@@ -296,7 +278,6 @@ fn route_enemy_defeated(kind: EnemyKind) -> RoutedSfx {
     }
 }
 
-/// 路由玩家受伤音效，音量随单次伤害值平滑放大并钳制。
 fn route_player_damaged(amount: f32) -> RoutedSfx {
     let severity = if amount.is_finite() {
         (amount / 40.0).clamp(0.25, 1.0)
@@ -333,7 +314,6 @@ fn route_player_damaged(amount: f32) -> RoutedSfx {
     }
 }
 
-/// 路由游戏阶段切换提示音。
 fn route_phase_changed(phase: GamePhase) -> RoutedSfx {
     match phase {
         GamePhase::Victory => RoutedSfx {
@@ -423,22 +403,15 @@ fn route_phase_changed(phase: GamePhase) -> RoutedSfx {
     }
 }
 
-/// 已合成并可供调试或下游设备缓冲消费的一段程序化音效。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SynthesizedCue {
-    /// 原始冻结契约事件。
     pub event: AudioEvent,
-    /// 路由到的声道。
     pub channel: SfxChannel,
-    /// 音效英文标识。
     pub patch_name: &'static str,
-    /// 合成使用的有效增益。
     pub gain: f32,
-    /// 单声道 PCM 采样（无头静默模式或静音时为空）。
     pub pcm_samples: Vec<f32>,
 }
 
-/// 纯 CPU 程序化音效后端，支持按需合成 PCM、接入实时音频输出流或无头静默降级。
 #[derive(Debug)]
 pub struct ProceduralAudioBackend {
     synth: ProceduralSynth,
@@ -457,7 +430,6 @@ impl Default for ProceduralAudioBackend {
 }
 
 impl ProceduralAudioBackend {
-    /// 创建默认静默降级实例（无头 CI 零音频设备依赖，仅记录路由元数据不合成大缓冲）。
     #[must_use]
     pub fn new_headless_silent() -> Self {
         Self {
@@ -471,7 +443,6 @@ impl ProceduralAudioBackend {
         }
     }
 
-    /// 创建主动执行纯 CPU 波形合成的实例（用于离屏波形检验，不打开物理声卡设备）。
     #[must_use]
     pub fn new_synthesizing(sample_rate_hz: u32) -> Self {
         Self {
@@ -485,7 +456,6 @@ impl ProceduralAudioBackend {
         }
     }
 
-    /// 创建接入实时操作系统音频输出流的程序化合成后端；若无可用声卡则优雅降级为仅合成不崩溃。
     #[must_use]
     pub fn new_live_output(fallback_sample_rate_hz: u32) -> Self {
         let output = AudioOutputHandle::try_open_default();
@@ -503,37 +473,31 @@ impl ProceduralAudioBackend {
         }
     }
 
-    /// 返回当前是否处于无头静默降级模式。
     #[must_use]
     pub const fn is_silent_degraded(&self) -> bool {
         self.silent_degraded
     }
 
-    /// 返回当前是否已成功挂载真实操作系统音频输出流。
     #[must_use]
     pub fn has_live_output(&self) -> bool {
         self.output.is_active()
     }
 
-    /// 返回合成器当前采样率（Hz）。
     #[must_use]
     pub const fn sample_rate_hz(&self) -> u32 {
         self.synth.sample_rate_hz()
     }
 
-    /// 返回最近一批已路由/合成的音效记录。
     #[must_use]
     pub fn rendered_cues(&self) -> &[SynthesizedCue] {
         &self.rendered_cues
     }
 
-    /// 返回因缓冲上限被淘汰的事件总数。
     #[must_use]
     pub const fn dropped_events(&self) -> u64 {
         self.dropped_events
     }
 
-    /// 取出并清空当前累计的音效队列。
     pub fn drain_cues(&mut self) -> Vec<SynthesizedCue> {
         let mut out = Vec::with_capacity(self.rendered_cues.len());
         out.append(&mut self.rendered_cues);
@@ -554,7 +518,6 @@ impl AudioBackend<AudioEvent> for ProceduralAudioBackend {
                 self.synth.render_patch(&routed.patch, gain)
             };
 
-            // 若挂载了实时输出流，按 routed.min_interval_secs 去抖后推入声部混音队列。
             if self.output.is_active() && !pcm_samples.is_empty() {
                 let min_interval = Duration::from_secs_f32(routed.min_interval_secs.max(0.0));
                 let should_emit = self

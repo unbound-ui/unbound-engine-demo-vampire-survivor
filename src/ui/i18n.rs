@@ -1,5 +1,3 @@
-//! Survivor-like 7 语种静态文案词典与语言标签辅助函数。
-
 use unbound_i18n::Locale;
 
 pub use unbound_engine::ui::{
@@ -9,7 +7,6 @@ pub use unbound_engine::ui::{
 
 include!(concat!(env!("OUT_DIR"), "/survivor_strings.rs"));
 
-/// 返回给定语言偏好在指定生效语种下的展示标签。
 #[must_use]
 pub fn locale_preference_display_label(
     preference: LocalePreference,

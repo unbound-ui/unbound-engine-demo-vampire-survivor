@@ -1,5 +1,3 @@
-//! Survivor-like 3D 程序化场景合批、高对比 PBR 材质板与角色模型模块。
-
 pub mod batcher;
 pub mod materials;
 pub mod models;

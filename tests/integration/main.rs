@@ -1,10 +1,3 @@
-//! `survivor-demo` 端到端无头集成测试。
-//!
-//! 通过 `unbound_app::testing::HeadlessTestHarness` 完整验证：
-//! 标题主菜单 -> 开始游戏 -> 方向一致的 3D 移动与冲刺 -> 实战升级自动暂停与选卡 ->
-//! 暂停恢复与静音控制 -> 窗口多宽高比 Resize -> Boss 战/胜负结算 -> 一键重开零残留 ->
-//! 无头音频事件静默路由 -> 200+ 实体同屏批次合并稳定性。
-
 use survivor_demo::ui::{SurvivorStrings, widget_keys};
 use survivor_demo::{
     DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, EnemyKind, GamePhase, RenderEntityKind,
@@ -53,13 +46,11 @@ fn title_start_wasd_direction_dash_and_audio_routing() {
     assert_eq!(harness.runtime().state().phase(), GamePhase::Title);
     assert_eq!(harness.runtime().state().last_steps_executed, 0);
 
-    // 通过主菜单开始按钮进入局内实时战斗。
     dispatch_click_node(&mut harness, widget_keys::BTN_START_GAME);
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
     assert!(harness.runtime().state().total_audio_events_routed > 0);
 
-    // 验证 W（画面向上 -> 世界 -Z）与 D（画面向右 -> 世界 +X）与相机朝向严格一致。
     let start_pos = harness.runtime().state().simulation.player_position();
     dispatch_key(&mut harness, AppKey::Character('w'), true);
     dispatch_key(&mut harness, AppKey::Character('d'), true);
@@ -77,7 +68,6 @@ fn title_start_wasd_direction_dash_and_audio_routing() {
         "W should move player toward -Z (screen up), got {moved_pos:?} from {start_pos:?}"
     );
 
-    // 验证 Space 冲刺触发冷却、无敌帧，并同步至 UI 控制器冲刺条。
     dispatch_key(&mut harness, AppKey::Character('d'), true);
     dispatch_key(&mut harness, AppKey::Space, true);
     let _ = harness.step_frame(1.0 / 60.0);
@@ -99,13 +89,11 @@ fn level_up_auto_pause_card_selection_and_esc_pause_resume() {
         ..SurvivorConfig::default()
     });
 
-    // 通过 Enter 快捷键开局。
     dispatch_key(&mut harness, AppKey::Enter, true);
     dispatch_key(&mut harness, AppKey::Enter, false);
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
 
-    // 触发一次升级并核验自动暂停与物理冻结。
     let xp_needed = harness.runtime().state().last_hud.xp_next;
     harness
         .runtime_mut()
@@ -130,14 +118,12 @@ fn level_up_auto_pause_card_selection_and_esc_pause_resume() {
         0.0
     );
 
-    // 使用键盘快捷键 `1` 选卡，验证自动恢复战斗。
     dispatch_key(&mut harness, AppKey::Character('1'), true);
     dispatch_key(&mut harness, AppKey::Character('1'), false);
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
     assert!(harness.runtime().state().last_hud.level >= 2);
 
-    // 再次升级并用鼠标点击卡片按钮完成选卡。
     let xp_needed_2 = harness.runtime().state().last_hud.xp_next;
     harness
         .runtime_mut()
@@ -150,7 +136,6 @@ fn level_up_auto_pause_card_selection_and_esc_pause_resume() {
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
 
-    // 按 Esc 进入暂停菜单（不会双触发回 Playing），验证物理冻结与静音切换。
     dispatch_key(&mut harness, AppKey::Escape, true);
     dispatch_key(&mut harness, AppKey::Escape, false);
     let _ = harness.step_frame(1.0 / 60.0);
@@ -165,13 +150,11 @@ fn level_up_auto_pause_card_selection_and_esc_pause_resume() {
     );
     assert_eq!(harness.runtime().state().audio.mixer().muted, !was_muted);
 
-    // 再次按 Esc 恢复战斗。
     dispatch_key(&mut harness, AppKey::Escape, true);
     dispatch_key(&mut harness, AppKey::Escape, false);
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
 
-    // 失焦自动暂停，避免切窗期间无辜掉血。
     let _ = harness
         .runtime_mut()
         .dispatch(AppEvent::WindowFocused(false));
@@ -201,7 +184,6 @@ fn resize_aspect_ratio_resilience_without_distortion_or_panic() {
         harness.assert_overlay_stack_invariants();
     }
 
-    // 极端零尺寸事件会被安全忽略，不会产生 NaN/Inf 宽高比。
     let _ = harness
         .runtime_mut()
         .dispatch(AppEvent::Resize { size: UiVec2::ZERO });
@@ -219,7 +201,6 @@ fn boss_victory_defeat_and_zero_residue_restart() {
     });
     dispatch_click_node(&mut harness, widget_keys::BTN_START_GAME);
 
-    // 推进至 Boss 现身并等待其释放地面红圈预警，避免高火力秒杀跳过预警阶段。
     let mut saw_boss = false;
     let mut saw_boss_telegraph = false;
     for _ in 0..420 {
@@ -251,7 +232,6 @@ fn boss_victory_defeat_and_zero_residue_restart() {
         }
     }
 
-    // 装配满级进化构筑击杀 Boss 进入胜利结算。
     {
         let sim = &mut harness.runtime_mut().state_mut().simulation;
         sim.set_weapon_level(WeaponKind::ArcBolt, 6);
@@ -280,7 +260,6 @@ fn boss_victory_defeat_and_zero_residue_restart() {
     );
     assert!(harness.runtime().state().last_hud.kills >= 1);
 
-    // 点击重开按钮验证一键重开零残留。
     dispatch_click_node(&mut harness, widget_keys::BTN_RESTART_GAME);
     let _ = harness.step_frame(1.0 / 60.0);
     {
@@ -293,7 +272,6 @@ fn boss_victory_defeat_and_zero_residue_restart() {
         assert!(state.simulation.player_position().length() < 0.5);
     }
 
-    // 贴脸刷入多只重甲怪触发失败结算，再点击返回主菜单按钮。
     let mut defeat_harness = headless_harness(SurvivorConfig {
         seed: 77,
         player_base_hp: 20.0,
@@ -367,7 +345,6 @@ fn stress_220_entities_batching_and_scene_snapshot_stability() {
         state.last_scene.entities.len()
     );
     assert!(state.last_batch_stats.entity_count >= 180);
-    // 验证批次合并有效压缩 DrawCall（远小于实体数）。
     assert!(
         state.last_batch_stats.submesh_count <= 24,
         "expected compact batched submesh draw calls, got {}",
@@ -389,7 +366,6 @@ fn language_switcher_cycles_locales_in_title_and_pause_menus_and_syncs_global_lo
         global_locale()
     );
 
-    // 标题页点击语言切换按钮：Auto -> en-US -> zh-CN
     dispatch_click_node(&mut harness, widget_keys::BTN_CYCLE_LANGUAGE);
     let _ = harness.step_frame(1.0 / 60.0);
     assert_eq!(
@@ -416,7 +392,6 @@ fn language_switcher_cycles_locales_in_title_and_pause_menus_and_syncs_global_lo
     );
     assert!(harness.runtime().state().total_audio_events_routed >= 2);
 
-    // 开局并暂停后，在暂停菜单内继续切换语言：zh-CN -> zh-TW，且保持物理冻结
     dispatch_click_node(&mut harness, widget_keys::BTN_START_GAME);
     let _ = harness.step_frame(1.0 / 60.0);
     dispatch_key(&mut harness, AppKey::Escape, true);

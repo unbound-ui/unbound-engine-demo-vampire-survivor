@@ -1,5 +1,3 @@
-//! `survivor-demo`：3D 第三人称吸血鬼幸存者整机集成应用库。
-
 pub mod app;
 pub mod audio;
 pub mod contracts;

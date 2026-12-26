@@ -1,5 +1,3 @@
-//! Survivor-like 声明式多语言 UI 覆层、视图模型与状态机控制器模块。
-
 pub mod controller;
 pub mod dash;
 pub mod i18n;

@@ -1,5 +1,3 @@
-//! 严格消费冻结契约 [`HudSnapshot`] 派生的纯 CPU 多语言界面视图模型。
-
 use crate::contracts::{
     GamePhase, HudSnapshot, PassiveKind, PassiveSlotHud, UpgradeCard, UpgradeChoice, WeaponKind,
     WeaponSlotHud,
@@ -9,44 +7,29 @@ use unbound_i18n::{Locale, global_locale};
 use crate::ui::dash::DashCooldownHud;
 use crate::ui::i18n::{LocalePreference, SurvivorStrings};
 
-/// 标准单局生存目标倒计时（5 分钟 = 300 秒）。
 pub const SURVIVAL_TARGET_SECS: f32 = 300.0;
 
-/// 超武进化判定等级阈值（达到或超过该等级视为超武进化形态）。
 pub const EVOLUTION_LEVEL_THRESHOLD: u8 = 6;
 
-/// 标题主菜单键位说明条目。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ControlHintItem {
-    /// 键位组合标签。
     pub keys: &'static str,
-    /// 对应操作说明。
     pub action: &'static str,
 }
 
-/// 标题主菜单视图模型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleMenuViewModel {
-    /// 主标题文案。
     pub title: &'static str,
-    /// 副标题说明。
     pub subtitle: &'static str,
-    /// 键位区标题。
     pub controls_heading: &'static str,
-    /// 键位提示列表。
     pub controls: Vec<ControlHintItem>,
-    /// 核心玩法区标题。
     pub mechanics_heading: &'static str,
-    /// 核心玩法机制摘要列表。
     pub mechanics: Vec<&'static str>,
-    /// 开始游戏按钮文案。
     pub start_button_text: &'static str,
-    /// 语言切换按钮文案。
     pub language_button_text: String,
 }
 
 impl TitleMenuViewModel {
-    /// 按指定语种与语言偏好构建本地化标题主菜单视图模型。
     #[must_use]
     pub fn for_locale(locale: Locale, preference: LocalePreference) -> Self {
         let s = SurvivorStrings::for_locale(locale);
@@ -88,101 +71,63 @@ impl Default for TitleMenuViewModel {
     }
 }
 
-/// 武器槽位 HUD 视图项。
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponSlotView {
-    /// 原始武器枚举。
     pub kind: WeaponKind,
-    /// 紧凑图标代码（用于徽章展示）。
     pub icon_code: &'static str,
-    /// 展示名称。
     pub name: &'static str,
-    /// 当前等级。
     pub level: u8,
-    /// 是否处于超武进化形态。
     pub evolved: bool,
-    /// 冷却完成进度（`0.0..=1.0`）。
     pub cooldown_ratio: f32,
 }
 
-/// 被动槽位 HUD 视图项。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassiveSlotView {
-    /// 原始被动枚举。
     pub kind: PassiveKind,
-    /// 紧凑图标代码。
     pub icon_code: &'static str,
-    /// 展示名称。
     pub name: &'static str,
-    /// 当前等级。
     pub level: u8,
 }
 
-/// Boss 专属血条视图模型。
 #[derive(Debug, Clone, PartialEq)]
 pub struct BossBarView {
-    /// Boss 血条标题。
     pub title: &'static str,
-    /// 归一化生命比例（`0.0..=1.0`）。
     pub hp_ratio: f32,
-    /// 百分比展示文案（如 `"74%"`）。
     pub hp_percent_text: String,
 }
 
-/// 局内实时 HUD 视图模型。
 #[derive(Debug, Clone, PartialEq)]
 pub struct HudViewModel {
-    /// 生命值比例（`0.0..=1.0`）。
     pub hp_ratio: f32,
-    /// 生命值数值文案（如 `"HP 82 / 100"`）。
     pub hp_text: String,
-    /// 经验值比例（`0.0..=1.0`）。
     pub xp_ratio: f32,
-    /// 经验值与等级文案（如 `"LV 4  12 / 30 XP"`）。
     pub xp_text: String,
-    /// 当前等级。
     pub level: u32,
-    /// 当前波次。
     pub wave: u32,
-    /// 5 分钟倒计时格式化文案（`MM:SS`）。
     pub countdown_text: String,
-    /// 累计击杀数。
     pub kills: u32,
-    /// 冲刺冷却指示快照。
     pub dash: DashCooldownHud,
-    /// 冲刺状态文案。
     pub dash_text: String,
-    /// 当前武器栏列表。
     pub weapons: Vec<WeaponSlotView>,
-    /// 当前被动栏列表。
     pub passives: Vec<PassiveSlotView>,
-    /// Boss 专属血条（仅 Boss 存活时为 `Some`）。
     pub boss_bar: Option<BossBarView>,
-    /// 当前生效语种。
     pub locale: Locale,
 }
 
-/// 升级卡片语义分类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UpgradeCardCategory {
-    /// 常规武器新增或升级。
     Weapon,
-    /// 被动属性增益。
     Passive,
-    /// 超武进化卡片。
     Evolution,
-    /// 生命值恢复卡片。
     Heal,
 }
 
 impl UpgradeCardCategory {
-    /// 返回英文默认徽章标签。
     #[must_use]
     pub const fn badge_label(self) -> &'static str {
         self.badge_label_for_locale(Locale::EnUs)
     }
 
-    /// 返回指定语种的徽章标签。
     #[must_use]
     pub const fn badge_label_for_locale(self, locale: Locale) -> &'static str {
         let s = SurvivorStrings::for_locale(locale);
@@ -195,85 +140,51 @@ impl UpgradeCardCategory {
     }
 }
 
-/// 单张升级三选一卡片视图模型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpgradeCardView {
-    /// 对应提交给 `UiAction::SelectUpgrade` 的索引（`0..=2`）。
     pub index: usize,
-    /// 快捷键提示文本（`"[1]"` / `"[2]"` / `"[3]"`）。
     pub hotkey_label: &'static str,
-    /// 卡片分类。
     pub category: UpgradeCardCategory,
-    /// 紧凑图标代码。
     pub icon_code: &'static str,
-    /// 卡片标题。
     pub title: String,
-    /// 效果描述。
     pub description: String,
-    /// 目标等级徽章文案。
     pub level_badge: String,
-    /// 是否为超武进化。
     pub is_evolution: bool,
 }
 
-/// 升级三选一弹卡视图模型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LevelUpViewModel {
-    /// 弹窗标题。
     pub header: &'static str,
-    /// 当前角色等级。
     pub level: u32,
-    /// 候选卡片列表（最多 3 张）。
     pub cards: Vec<UpgradeCardView>,
-    /// 当前生效语种。
     pub locale: Locale,
 }
 
-/// 暂停菜单视图模型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PauseMenuViewModel {
-    /// 标题。
     pub title: &'static str,
-    /// 音频状态文案。
     pub audio_status_text: String,
-    /// 静音按钮文案。
     pub mute_button_text: &'static str,
-    /// 语言切换按钮文案。
     pub language_button_text: String,
-    /// 当前已存活时间文案。
     pub elapsed_text: String,
-    /// 当前波次与击杀摘要。
     pub stats_summary: String,
-    /// 当前生效语种。
     pub locale: Locale,
 }
 
-/// 胜利 / 死亡结算页视图模型。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummaryViewModel {
-    /// 是否为胜利结局。
     pub victory: bool,
-    /// 结果主标题。
     pub title: &'static str,
-    /// 结果副标题。
     pub subtitle: &'static str,
-    /// 生存时长格式化文案（`MM:SS`）。
     pub survival_time_text: String,
-    /// 累计击杀数。
     pub kills: u32,
-    /// 最终等级。
     pub level: u32,
-    /// 最终波次。
     pub wave: u32,
-    /// 最终构筑武器摘要列表。
     pub final_weapons: Vec<String>,
-    /// 最终构筑被动摘要列表。
     pub final_passives: Vec<String>,
-    /// 当前生效语种。
     pub locale: Locale,
 }
 
-/// 返回武器在指定语种下的展示名称。
 #[must_use]
 pub const fn weapon_display_name_for_locale(kind: WeaponKind, locale: Locale) -> &'static str {
     let s = SurvivorStrings::for_locale(locale);
@@ -286,13 +197,11 @@ pub const fn weapon_display_name_for_locale(kind: WeaponKind, locale: Locale) ->
     }
 }
 
-/// 返回武器的人类可读英文名称。
 #[must_use]
 pub const fn weapon_display_name(kind: WeaponKind) -> &'static str {
     weapon_display_name_for_locale(kind, Locale::EnUs)
 }
 
-/// 返回武器的紧凑图标代码。
 #[must_use]
 pub const fn weapon_icon_code(kind: WeaponKind) -> &'static str {
     match kind {
@@ -304,7 +213,6 @@ pub const fn weapon_icon_code(kind: WeaponKind) -> &'static str {
     }
 }
 
-/// 返回被动增益在指定语种下的展示名称。
 #[must_use]
 pub const fn passive_display_name_for_locale(kind: PassiveKind, locale: Locale) -> &'static str {
     let s = SurvivorStrings::for_locale(locale);
@@ -318,13 +226,11 @@ pub const fn passive_display_name_for_locale(kind: PassiveKind, locale: Locale) 
     }
 }
 
-/// 返回被动增益的人类可读英文名称。
 #[must_use]
 pub const fn passive_display_name(kind: PassiveKind) -> &'static str {
     passive_display_name_for_locale(kind, Locale::EnUs)
 }
 
-/// 返回被动增益的紧凑图标代码。
 #[must_use]
 pub const fn passive_icon_code(kind: PassiveKind) -> &'static str {
     match kind {
@@ -337,7 +243,6 @@ pub const fn passive_icon_code(kind: PassiveKind) -> &'static str {
     }
 }
 
-/// 返回升级卡片在指定语种下的标题与描述。
 #[must_use]
 fn upgrade_card_copy(
     card: &UpgradeCard,
@@ -383,7 +288,6 @@ fn upgrade_card_copy(
     }
 }
 
-/// 将秒数格式化为 `MM:SS`（负数或非有限值安全钳制为 `00:00`）。
 #[must_use]
 pub fn format_mm_ss(seconds: f32) -> String {
     let clamped = if seconds.is_finite() && seconds > 0.0 {
@@ -396,7 +300,6 @@ pub fn format_mm_ss(seconds: f32) -> String {
     format!("{mins:02}:{secs:02}")
 }
 
-/// 计算 5 分钟倒计时剩余文案（`MM:SS`）。
 #[must_use]
 pub fn format_countdown(elapsed_secs: f32, target_secs: f32) -> String {
     let safe_target = if target_secs.is_finite() && target_secs > 0.0 {
@@ -413,7 +316,6 @@ pub fn format_countdown(elapsed_secs: f32, target_secs: f32) -> String {
     format_mm_ss(remaining)
 }
 
-/// 判断单张升级卡片是否为超武进化形态。
 #[must_use]
 pub const fn is_evolution_card(card: &UpgradeCard) -> bool {
     if !matches!(card.choice, UpgradeChoice::Weapon(_)) {
@@ -422,13 +324,11 @@ pub const fn is_evolution_card(card: &UpgradeCard) -> bool {
     card.is_evolution || card.next_level >= EVOLUTION_LEVEL_THRESHOLD
 }
 
-/// 按全局语种从 [`HudSnapshot`] 与冲刺状态构建局内 HUD 视图模型。
 #[must_use]
 pub fn build_hud_view_model(hud: &HudSnapshot, dash: DashCooldownHud) -> HudViewModel {
     build_hud_view_model_for_locale(hud, dash, global_locale())
 }
 
-/// 按指定语种从 [`HudSnapshot`] 与冲刺状态构建局内 HUD 视图模型。
 #[must_use]
 pub fn build_hud_view_model_for_locale(
     hud: &HudSnapshot,
@@ -499,13 +399,11 @@ pub fn build_hud_view_model_for_locale(
     }
 }
 
-/// 按全局语种从 [`HudSnapshot`] 构建升级三选一弹卡视图模型。
 #[must_use]
 pub fn build_level_up_view_model(hud: &HudSnapshot) -> LevelUpViewModel {
     build_level_up_view_model_for_locale(hud, global_locale())
 }
 
-/// 按指定语种从 [`HudSnapshot`] 构建升级三选一弹卡视图模型。
 #[must_use]
 pub fn build_level_up_view_model_for_locale(hud: &HudSnapshot, locale: Locale) -> LevelUpViewModel {
     const HOTKEYS: [&str; 3] = ["[1]", "[2]", "[3]"];
@@ -564,7 +462,6 @@ pub fn build_level_up_view_model_for_locale(hud: &HudSnapshot, locale: Locale) -
     }
 }
 
-/// 按全局语种构建暂停菜单视图模型。
 #[must_use]
 pub fn build_pause_view_model(
     hud: &HudSnapshot,
@@ -580,7 +477,6 @@ pub fn build_pause_view_model(
     )
 }
 
-/// 按指定语种与语言偏好构建暂停菜单视图模型。
 #[must_use]
 pub fn build_pause_view_model_for_locale(
     hud: &HudSnapshot,
@@ -615,13 +511,11 @@ pub fn build_pause_view_model_for_locale(
     }
 }
 
-/// 按全局语种构建胜利或死亡结算页视图模型。
 #[must_use]
 pub fn build_summary_view_model(hud: &HudSnapshot) -> SummaryViewModel {
     build_summary_view_model_for_locale(hud, global_locale())
 }
 
-/// 按指定语种构建胜利或死亡结算页视图模型。
 #[must_use]
 pub fn build_summary_view_model_for_locale(hud: &HudSnapshot, locale: Locale) -> SummaryViewModel {
     let s = SurvivorStrings::for_locale(locale);
@@ -670,7 +564,6 @@ pub fn build_summary_view_model_for_locale(hud: &HudSnapshot, locale: Locale) ->
     }
 }
 
-/// 将单条武器 HUD 槽位转换为视图项。
 fn weapon_slot_to_view(slot: &WeaponSlotHud, locale: Locale) -> WeaponSlotView {
     let cooldown_ratio = if slot.cooldown_ratio.is_finite() {
         slot.cooldown_ratio.clamp(0.0, 1.0)
@@ -687,7 +580,6 @@ fn weapon_slot_to_view(slot: &WeaponSlotHud, locale: Locale) -> WeaponSlotView {
     }
 }
 
-/// 将单条被动 HUD 槽位转换为视图项。
 fn passive_slot_to_view(slot: &PassiveSlotHud, locale: Locale) -> PassiveSlotView {
     PassiveSlotView {
         kind: slot.kind,

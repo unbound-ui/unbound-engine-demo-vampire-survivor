@@ -1,5 +1,3 @@
-//! 编译期校验 7 语种 TOML 词典并生成零分配静态 [`SurvivorStrings`] 结构。
-
 use unbound_i18n_codegen::{CatalogConfig, DEFAULT_BUILTIN_LOCALES};
 
 fn main() {

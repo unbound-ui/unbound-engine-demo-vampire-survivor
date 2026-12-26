@@ -1,23 +1,15 @@
-//! 5 分钟紧凑单局波次导演：4 种常规敌种曲线、周期精英怪与终局 Boss 调度。
-
 use crate::contracts::EnemyKind;
 use crate::survivor::config::SurvivorConfig;
 use unbound_engine::core::rng::DeterministicRng;
 
-/// 波次导演向仿真核心发出的单次刷怪指令。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpawnOrder {
-    /// 敌种类型。
     pub kind: EnemyKind,
-    /// 是否为周期精英怪（强化体型/血量，必掉宝箱与强力磁铁）。
     pub is_elite: bool,
-    /// 相对当前基础模板的血量缩放倍率。
     pub hp_scale: f32,
-    /// 相对当前基础模板的速度缩放倍率。
     pub speed_scale: f32,
 }
 
-/// 5 分钟（300 秒）6 波次刷怪导演。
 #[derive(Debug, Clone)]
 pub struct WaveDirector {
     spawn_timer: f32,
@@ -26,7 +18,6 @@ pub struct WaveDirector {
     current_wave: u32,
 }
 
-/// 周期精英怪触发时间点（秒）。
 const ELITE_SCHEDULE_SECS: [f32; 3] = [75.0, 145.0, 205.0];
 
 impl Default for WaveDirector {
@@ -36,7 +27,6 @@ impl Default for WaveDirector {
 }
 
 impl WaveDirector {
-    /// 创建初始波次导演。
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -47,7 +37,6 @@ impl WaveDirector {
         }
     }
 
-    /// 重置导演状态以开始新对局。
     pub fn reset(&mut self) {
         self.spawn_timer = 0.35;
         self.next_elite_index = 0;
@@ -55,19 +44,16 @@ impl WaveDirector {
         self.current_wave = 1;
     }
 
-    /// 返回当前波次编号（`1..=6`）。
     #[must_use]
     pub const fn current_wave(&self) -> u32 {
         self.current_wave
     }
 
-    /// 返回终局 Boss 是否已召唤。
     #[must_use]
     pub const fn boss_spawned(&self) -> bool {
         self.boss_spawned
     }
 
-    /// 按固定步长推进波次导演，输出本步需要刷新的敌人指令。
     pub fn update(
         &mut self,
         dt: f32,
@@ -84,7 +70,6 @@ impl WaveDirector {
         let hp_scale = 1.0 + progress * 1.45;
         let speed_scale = 1.0 + progress * 0.22;
 
-        // 周期精英怪调度（不受常规刷怪冷却影响，保证按时登场）。
         while let Some(&trigger_time) = ELITE_SCHEDULE_SECS.get(self.next_elite_index) {
             if elapsed_secs >= trigger_time {
                 let kind = match self.next_elite_index {
@@ -104,7 +89,6 @@ impl WaveDirector {
             }
         }
 
-        // 终局 Boss 召唤（默认 240s 登场）。
         if !self.boss_spawned && elapsed_secs >= config.boss_spawn_time_secs {
             self.boss_spawned = true;
             out_orders.push(SpawnOrder {
@@ -141,7 +125,6 @@ impl WaveDirector {
     }
 }
 
-/// 将已生存秒数映射为 `1..=6` 波次编号。
 #[must_use]
 pub fn wave_for_time(elapsed_secs: f32, boss_spawn_time_secs: f32) -> u32 {
     if elapsed_secs >= boss_spawn_time_secs {

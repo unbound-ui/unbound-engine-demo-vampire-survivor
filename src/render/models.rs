@@ -1,5 +1,3 @@
-//! Survivor-like 复合 3D 角色、精英饰件、Boss、拾取物与竞技场几何构建。
-
 use unbound_3d_core::PbrVertex;
 use unbound_engine::render::geometry::{
     append_cylinder, append_ground_quad, append_octahedron, append_oriented_box, append_pyramid,
@@ -8,13 +6,11 @@ use unbound_engine::render::geometry::{
 
 use crate::contracts::Vec3;
 
-/// 判断常规敌人是否应按精英怪渲染（叠加金属肩甲与精英光环）。
 #[must_use]
 pub fn is_elite_radius(radius: f32, threshold: f32) -> bool {
     radius.is_finite() && radius >= threshold
 }
 
-/// 构建竞技场战术棋盘地面、中心锚点环与四周边框灯塔柱。
 pub fn append_arena_geometry(
     floor_verts: &mut Vec<PbrVertex>,
     floor_idx: &mut Vec<u32>,
@@ -27,7 +23,6 @@ pub fn append_arena_geometry(
     let tile_size = (half * 2.0) / (grid as f32);
     let tile_half = tile_size * 0.5;
 
-    // 战术棋盘明暗分区（已处于 sRGB 观感区间）。
     let light_tile = [0.92, 0.94, 0.98];
     let dark_tile = [0.68, 0.72, 0.79];
 
@@ -51,7 +46,6 @@ pub fn append_arena_geometry(
         }
     }
 
-    // 中心视觉定位圆环。
     let accent_color = [0.78, 0.92, 1.0];
     append_ring(
         accent_verts,
@@ -63,7 +57,6 @@ pub fn append_arena_geometry(
         accent_color,
     );
 
-    // 四周边框护栏带。
     let border_half_w = 0.28;
     let border_half_h = 0.32;
     append_oriented_box(
@@ -99,7 +92,6 @@ pub fn append_arena_geometry(
         accent_color,
     );
 
-    // 四角与四边中点灯塔锚点柱。
     let beacons = [
         [-half, -half, 2.2],
         [half, -half, 2.2],
@@ -132,23 +124,18 @@ pub fn append_arena_geometry(
     }
 }
 
-/// 封装单个材质桶的顶点与索引缓冲可变引用，减少复合造型函数参数个数。
 pub struct MeshSink<'a> {
-    /// 目标顶点缓冲。
     pub vertices: &'a mut Vec<PbrVertex>,
-    /// 目标索引缓冲。
     pub indices: &'a mut Vec<u32>,
 }
 
 impl<'a> MeshSink<'a> {
-    /// 从顶点与索引缓冲可变引用构造 [`MeshSink`]。
     #[must_use]
     pub const fn new(vertices: &'a mut Vec<PbrVertex>, indices: &'a mut Vec<u32>) -> Self {
         Self { vertices, indices }
     }
 }
 
-/// 生成玩家复合角色（躯干、肩甲与前向发光面罩/能量核）。
 pub fn append_player_model(
     body: &mut MeshSink<'_>,
     armor: &mut MeshSink<'_>,
@@ -162,7 +149,6 @@ pub fn append_player_model(
     let h = r * 1.45;
     let (sin_y, cos_y) = sanitize_angle(yaw_rad).sin_cos();
 
-    // 躯干主体。
     append_oriented_box(
         body.vertices,
         body.indices,
@@ -171,7 +157,6 @@ pub fn append_player_model(
         yaw_rad,
         color,
     );
-    // 头部。
     append_oriented_box(
         body.vertices,
         body.indices,
@@ -180,7 +165,6 @@ pub fn append_player_model(
         yaw_rad,
         color,
     );
-    // 金属双肩甲。
     for side in [-1.0_f32, 1.0_f32] {
         let sh = rotate_y([side * r * 0.92, h * 1.42, 0.0], sin_y, cos_y);
         append_oriented_box(
@@ -192,7 +176,6 @@ pub fn append_player_model(
             [0.82, 0.90, 0.98],
         );
     }
-    // 前向发光面罩，清晰传达角色朝向。
     let visor = rotate_y([0.0, h * 2.06, r * 0.42], sin_y, cos_y);
     append_oriented_box(
         fx.vertices,
@@ -202,7 +185,6 @@ pub fn append_player_model(
         yaw_rad,
         [0.88, 1.0, 1.0],
     );
-    // 胸前能量核。
     let core = rotate_y([0.0, h * 1.15, r * 0.56], sin_y, cos_y);
     append_octahedron(
         fx.vertices,
@@ -215,7 +197,6 @@ pub fn append_player_model(
     );
 }
 
-/// 生成精英怪叠加标识（金属肩甲与底部精英光环）。
 pub fn append_elite_ornaments(
     armor_verts: &mut Vec<PbrVertex>,
     armor_idx: &mut Vec<u32>,
@@ -249,7 +230,6 @@ pub fn append_elite_ornaments(
     );
 }
 
-/// 生成终局 Boss 多层装甲巨像造型（底座、胸甲、王冠尖刺与猩红核心）。
 pub fn append_boss_model(
     body: &mut MeshSink<'_>,
     armor: &mut MeshSink<'_>,
@@ -262,7 +242,6 @@ pub fn append_boss_model(
     let r = sanitize_min(radius, 0.9);
     let (sin_y, cos_y) = sanitize_angle(yaw_rad).sin_cos();
 
-    // 下盘重装底柱。
     append_cylinder(
         armor.vertices,
         armor.indices,
@@ -272,7 +251,6 @@ pub fn append_boss_model(
         10,
         [0.42, 0.36, 0.44],
     );
-    // 巨像主体躯干。
     append_oriented_box(
         body.vertices,
         body.indices,
@@ -281,7 +259,6 @@ pub fn append_boss_model(
         yaw_rad,
         color,
     );
-    // 宽厚双肩塔甲。
     for side in [-1.0_f32, 1.0_f32] {
         let p = rotate_y([side * r * 1.22, r * 2.55, 0.0], sin_y, cos_y);
         append_oriented_box(
@@ -293,7 +270,6 @@ pub fn append_boss_model(
             [0.72, 0.58, 0.66],
         );
     }
-    // 王冠尖刺（中心高尖 + 四周副刺）。
     append_pyramid(
         armor.vertices,
         armor.indices,
@@ -324,7 +300,6 @@ pub fn append_boss_model(
             [0.95, 0.72, 0.28],
         );
     }
-    // 胸腔猩红能量核。
     let core = rotate_y([0.0, r * 2.05, r * 0.85], sin_y, cos_y);
     append_octahedron(
         danger.vertices,
@@ -337,7 +312,6 @@ pub fn append_boss_model(
     );
 }
 
-/// 生成道具造型（按尺寸与色彩自动区分回复十字、金色宝箱与青蓝磁铁）。
 pub fn append_pickup_model(
     glow: &mut MeshSink<'_>,
     armor: &mut MeshSink<'_>,
@@ -353,7 +327,6 @@ pub fn append_pickup_model(
     let is_magnet = !is_chest && lb > 0.65 && lb > lr * 1.4;
 
     if is_chest {
-        // 金色宝箱底座与金属锁扣。
         append_oriented_box(
             armor.vertices,
             armor.indices,
@@ -371,7 +344,6 @@ pub fn append_pickup_model(
             [1.0, 0.94, 0.56],
         );
     } else if is_magnet {
-        // 青蓝磁铁 U 型轮廓。
         let (sin_y, cos_y) = sanitize_angle(yaw_rad).sin_cos();
         append_oriented_box(
             glow.vertices,
@@ -393,7 +365,6 @@ pub fn append_pickup_model(
             );
         }
     } else {
-        // 生命回复悬浮立体十字。
         let cy = pos.y + r * 1.05;
         append_oriented_box(
             glow.vertices,

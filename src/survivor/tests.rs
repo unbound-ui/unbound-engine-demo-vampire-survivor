@@ -1,5 +1,3 @@
-//! Survivor-like 仿真内核全量纯 CPU 确定性单元测试。
-
 use crate::contracts::{
     AudioEvent, EnemyKind, GamePhase, GameSimulation, InputState, PassiveKind, RenderEntityKind,
     UiAction, UpgradeChoice, WeaponKind,
@@ -59,7 +57,6 @@ fn movement_smooth_facing_dash_invuln_and_shake_work() {
     assert!(sim.player_position().y > initial_pos.y);
     assert!(sim.player_yaw() > initial_yaw);
 
-    // 触发冲刺：带冷却、无敌帧与震屏反馈，期间免疫近身碰撞伤害。
     let dash_input = InputState {
         move_axis: Vec2::new(1.0, 0.0),
         confirm_pressed: true,
@@ -74,7 +71,6 @@ fn movement_smooth_facing_dash_invuln_and_shake_work() {
     assert!(dash_out.scene.camera_target.shake_intensity > 0.0);
     assert_eq!(dash_out.hud.player_hp, before_hp);
 
-    // 冷却期间无法重复冲刺。
     assert!(!sim.trigger_dash(Vec2::new(0.0, 1.0)));
 }
 
@@ -91,7 +87,6 @@ fn all_five_weapons_fire_and_damage_enemies() {
     for weapon in weapons {
         let mut sim = started_sim(100 + weapon as u64);
         sim.set_weapon_level(weapon, 3);
-        // 在玩家近处放置高血量测试靶，验证该武器能够触发并造成伤害。
         let target_pos = match weapon {
             WeaponKind::OrbitBlade => Vec2::new(3.2, 0.0),
             WeaponKind::PulseNova => Vec2::new(2.5, 0.0),
@@ -193,7 +188,6 @@ fn at_least_two_weapon_evolutions_appear_and_activate_on_level_up() {
         sim.set_weapon_level(weapon, MAX_BASE_WEAPON_LEVEL);
         sim.set_passive_level(passive, 1);
 
-        // 放一只近身怪验证升级全屏击退冲击波。
         let _ = sim.spawn_enemy_at(EnemyKind::Swarmer, Vec2::new(2.0, 0.0), false);
         let needed = sim.snapshot().hud.xp_next;
         sim.grant_xp(needed);
@@ -231,7 +225,6 @@ fn elite_drop_triggers_global_magnet_and_heal_and_boss_exposes_hp_and_telegraphs
     sim.set_weapon_level(WeaponKind::PulseNova, 5);
     sim.set_passive_level(PassiveKind::Might, 5);
 
-    // 放置 4 种常规敌种 + 1 只残血周期精英怪（通过超强输出击杀）。
     let _ = sim.spawn_enemy_at(EnemyKind::Swarmer, Vec2::new(15.0, 0.0), false);
     let _ = sim.spawn_enemy_at(EnemyKind::Sprinter, Vec2::new(16.0, 1.0), false);
     let _ = sim.spawn_enemy_at(EnemyKind::Brute, Vec2::new(17.0, -1.0), false);
@@ -272,7 +265,6 @@ fn elite_drop_triggers_global_magnet_and_heal_and_boss_exposes_hp_and_telegraphs
         "defeated enemies should spawn shatter particles"
     );
 
-    // 终局 Boss 验证：专属 boss_hp_ratio 血条与地面预警圈。
     let mut boss_sim = started_sim(505);
     let _ = boss_sim.spawn_enemy_at(EnemyKind::Boss, Vec2::new(10.0, 0.0), false);
     let mut saw_boss_bar = false;
@@ -306,11 +298,9 @@ fn full_state_machine_transitions_cover_title_playing_pause_levelup_victory_defe
     });
     assert_eq!(sim.phase(), GamePhase::Title);
 
-    // Title -> Playing
     sim.apply_action(UiAction::StartGame);
     assert_eq!(sim.phase(), GamePhase::Playing);
 
-    // Playing -> Paused -> Playing
     sim.apply_action(UiAction::PauseGame);
     assert_eq!(sim.phase(), GamePhase::Paused);
     let paused_out = sim.tick(0.5, &InputState::default());
@@ -319,14 +309,12 @@ fn full_state_machine_transitions_cover_title_playing_pause_levelup_victory_defe
     sim.apply_action(UiAction::ResumeGame);
     assert_eq!(sim.phase(), GamePhase::Playing);
 
-    // Playing -> LevelUp -> Playing (via UiAction::SelectUpgrade)
     let xp_needed = sim.snapshot().hud.xp_next;
     sim.grant_xp(xp_needed);
     assert_eq!(sim.phase(), GamePhase::LevelUp);
     sim.apply_action(UiAction::SelectUpgrade(1));
     assert_eq!(sim.phase(), GamePhase::Playing);
 
-    // Playing -> Victory (survive match_duration_secs)
     for _ in 0..160 {
         let _ = sim.tick(1.0 / 60.0, &InputState::default());
         if sim.phase() == GamePhase::LevelUp {
@@ -338,13 +326,11 @@ fn full_state_machine_transitions_cover_title_playing_pause_levelup_victory_defe
     }
     assert_eq!(sim.phase(), GamePhase::Victory);
 
-    // Victory -> RestartGame -> Defeat -> ReturnToTitle
     sim.apply_action(UiAction::RestartGame);
     assert_eq!(sim.phase(), GamePhase::Playing);
     assert_eq!(sim.snapshot().hud.kills, 0);
     assert_eq!(sim.snapshot().hud.level, 1);
 
-    // 刷出密集重装怪压低血量至 Defeat。
     let mut defeat_sim = SurvivorSimulation::new(SurvivorConfig {
         seed: 707,
         player_base_hp: 25.0,
@@ -423,7 +409,6 @@ fn stress_simulation_handles_over_200_concurrent_entities_cleanly() {
 #[test]
 fn starter_arc_bolt_one_shots_swarmer_and_pause_clears_camera_shake() {
     let mut sim = started_sim(2026);
-    // 验证前 30 秒开局手感：1 级电弧弹可一击击杀普通群聚怪，避免开局坐牢。
     let _ = sim.spawn_enemy_at(EnemyKind::Swarmer, Vec2::new(4.0, 0.0), false);
     let mut killed = false;
     for _ in 0..90 {
@@ -435,7 +420,6 @@ fn starter_arc_bolt_one_shots_swarmer_and_pause_clears_camera_shake() {
     }
     assert!(killed, "Lv1 ArcBolt should quickly eliminate a Swarmer");
 
-    // 触发冲刺产生震屏，随后暂停并验证快照中相机震屏立即归零。
     let dash_out = sim.tick(
         1.0 / 60.0,
         &InputState {
@@ -496,7 +480,6 @@ fn flow_field_routes_enemies_around_arena_pillars_without_clipping() {
     let mut sim = SurvivorSimulation::new(SurvivorConfig::default());
     sim.apply_action(UiAction::StartGame);
 
-    // 验证所有立柱中心对应的 FlowField 单元均已标记为不可通行。
     assert_eq!(sim.props.len(), 8);
     for prop in &sim.props {
         let cell = sim
@@ -510,7 +493,6 @@ fn flow_field_routes_enemies_around_arena_pillars_without_clipping() {
         );
     }
 
-    // 在第一根立柱正外侧生成敌人，推进仿真后验证其不会穿入立柱且向玩家方向推进。
     let pillar = &sim.props[0];
     let pillar_pos = pillar.pos;
     let pillar_radius = pillar.radius;

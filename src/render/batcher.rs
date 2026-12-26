@@ -1,5 +1,3 @@
-//! 跨帧缓冲复用的程序化 PBR 场景批次合并器。
-
 use crate::contracts::{
     EnemyKind, GamePhase, ParticleSnapshot, ProjectileSnapshot, RenderEntityKind,
     RenderEntitySnapshot, RenderSceneSnapshot, TelegraphRingSnapshot, Vec3, WeaponKind,
@@ -23,10 +21,6 @@ use crate::render::models::{
     append_pickup_model, append_player_model, is_elite_radius,
 };
 
-/// 跨帧复用的分桶顶点/索引暂存缓冲。
-///
-/// 按 [`MaterialSlot`] 独立分桶，避免每帧重复堆分配，
-/// 并确保输出 [`MeshData`] 每个材质至多产生一个连续 [`Submesh`]。
 #[derive(Debug, Clone)]
 pub struct BatchScratchBuffers {
     vertices: [Vec<PbrVertex>; MaterialSlot::COUNT],
@@ -40,7 +34,6 @@ impl Default for BatchScratchBuffers {
 }
 
 impl BatchScratchBuffers {
-    /// 创建空的 11 桶暂存缓冲。
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -49,7 +42,6 @@ impl BatchScratchBuffers {
         }
     }
 
-    /// 清空全部桶内元素但保留已分配堆容量。
     pub fn clear(&mut self) {
         for verts in &mut self.vertices {
             verts.clear();
@@ -59,7 +51,6 @@ impl BatchScratchBuffers {
         }
     }
 
-    /// 根据场景实体规模预估各核心桶容量，减少首帧及常规帧扩容次数。
     pub fn reserve_for_scene(&mut self, scene: &RenderSceneSnapshot) {
         let entity_count = scene.entities.len();
         let proj_count = scene.projectiles.len();
@@ -103,19 +94,16 @@ impl BatchScratchBuffers {
         );
     }
 
-    /// 返回所有桶当前累计顶点总数。
     #[must_use]
     pub fn total_vertices(&self) -> usize {
         self.vertices.iter().map(Vec::len).sum()
     }
 
-    /// 返回所有桶当前累计索引总数。
     #[must_use]
     pub fn total_indices(&self) -> usize {
         self.indices.iter().map(Vec::len).sum()
     }
 
-    /// 返回所有桶累计预分配容量 `(vertex_capacity, index_capacity)`。
     #[must_use]
     pub fn total_capacity(&self) -> (usize, usize) {
         let v_cap = self.vertices.iter().map(Vec::capacity).sum();
@@ -134,33 +122,19 @@ impl BatchScratchBuffers {
     }
 }
 
-/// 单帧批次合并统计信息。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatchStats {
-    /// 合并后的总顶点数。
     pub vertex_count: usize,
-    /// 合并后的总索引数。
     pub index_count: usize,
-    /// 生成的子网格数量。
     pub submesh_count: usize,
-    /// 本帧处理的实体数量。
     pub entity_count: usize,
-    /// 本帧处理的投射物数量。
     pub projectile_count: usize,
-    /// 本帧实际渲染的存活粒子数量。
     pub particle_count: usize,
-    /// 本帧渲染的地面预警圈数量。
     pub telegraph_count: usize,
-    /// 触发 [`MaterialSlot::HitFlash`] 材质的受击实体数量。
     pub hit_flash_entities: usize,
-    /// 识别为敌方猩红弹幕的投射物数量。
     pub enemy_projectile_count: usize,
 }
 
-/// CPU 端程序化场景批次合并器。
-///
-/// 因上游 `unbound-3d-render` 为单 `MeshData` + 多 `Submesh` 架构，
-/// 此组件将竞技场、实体、投射物、粒子与地面预警圈统一打包为单个 [`MeshData`]。
 #[derive(Debug)]
 pub struct ProceduralSceneBatcher {
     camera_rig: FollowCameraRig,
@@ -176,13 +150,11 @@ impl Default for ProceduralSceneBatcher {
 }
 
 impl ProceduralSceneBatcher {
-    /// 创建带高对比冷暖光照与默认斜俯视相机的批次合并器。
     #[must_use]
     pub fn new() -> Self {
         Self::with_camera_config(FollowCameraConfig::default())
     }
 
-    /// 使用自定义跟随相机配置创建批次合并器。
     #[must_use]
     pub fn with_camera_config(config: FollowCameraConfig) -> Self {
         Self {
@@ -193,42 +165,35 @@ impl ProceduralSceneBatcher {
         }
     }
 
-    /// 获取只读相机控制器引用。
     #[must_use]
     pub const fn camera_rig(&self) -> &FollowCameraRig {
         &self.camera_rig
     }
 
-    /// 获取可变相机控制器引用（例如外部触发震屏脉冲）。
     pub fn camera_rig_mut(&mut self) -> &mut FollowCameraRig {
         &mut self.camera_rig
     }
 
-    /// 返回最近一次缓冲式批次构建的统计摘要。
     #[must_use]
     pub const fn last_stats(&self) -> BatchStats {
         self.last_stats
     }
 
-    /// 返回内部跨帧暂存缓冲当前容量 `(vertex_capacity, index_capacity)`。
     #[must_use]
     pub fn scratch_capacity(&self) -> (usize, usize) {
         self.scratch.total_capacity()
     }
 
-    /// 覆盖场景光照配置。
     pub fn set_lighting(&mut self, lighting: LightingConfig) {
         self.lighting = lighting;
     }
 
-    /// 将完整场景快照批量同步至 [`Viewport3DHostController`]。
     pub fn sync_to_host(&self, host: &Viewport3DHostController, scene: &RenderSceneSnapshot) {
         host.set_camera(Some(self.camera_state()));
         host.set_lighting(self.lighting_config());
         host.set_mesh(self.build_mesh_data(scene));
     }
 
-    /// 复用内部暂存缓冲将场景同步至宿主控制器，并返回本帧统计数据。
     pub fn sync_to_host_buffered(
         &mut self,
         host: &Viewport3DHostController,
@@ -247,7 +212,6 @@ impl ProceduralSceneBatcher {
         stats
     }
 
-    /// 复用跨帧暂存缓冲与目标 [`MeshData`] 容量构建合并网格。
     pub fn build_mesh_into(
         &mut self,
         scene: &RenderSceneSnapshot,
@@ -332,7 +296,6 @@ impl ProceduralSceneBatcher {
             debris_i,
         ] = &mut scratch.indices;
 
-        // 1. 竞技场棋盘地面与边界锚点灯塔。
         let half_arena = if scene.arena_half_extent.is_finite() {
             scene.arena_half_extent.max(8.0)
         } else {
@@ -340,7 +303,6 @@ impl ProceduralSceneBatcher {
         };
         append_arena_geometry(floor_v, floor_i, accent_v, accent_i, half_arena);
 
-        // 2. 角色、敌人、精英、Boss、掉落物与场景装饰。
         for entity in &scene.entities {
             if !is_finite_vec3(entity.position) {
                 continue;
@@ -374,7 +336,6 @@ impl ProceduralSceneBatcher {
             Self::emit_entity(entity, srgb_color, &mut sinks);
         }
 
-        // 3. 我方 5 种武器投射物与敌方猩红弹幕。
         for proj in &scene.projectiles {
             if !is_finite_vec3(proj.position) {
                 continue;
@@ -388,7 +349,6 @@ impl ProceduralSceneBatcher {
             }
         }
 
-        // 4. 死亡碎裂晶体粒子（跳过已消亡或非正尺寸）。
         for particle in &scene.particles {
             if !is_finite_vec3(particle.position)
                 || !particle.life_ratio.is_finite()
@@ -402,7 +362,6 @@ impl ProceduralSceneBatcher {
             Self::emit_particle(particle, debris_v, debris_i);
         }
 
-        // 5. 地面预警圈与技能冲击波（敌方红圈走 TelegraphRing，我方技能圈按冷暖色分流至我方特效槽）。
         for ring in &scene.telegraphs {
             if !is_finite_vec3(ring.center) {
                 continue;
@@ -472,7 +431,6 @@ impl ProceduralSceneBatcher {
                     }
                 }
                 EnemyKind::Sprinter => {
-                    // 前倾冲锋体：尖锥朝前表达高速突进语义。
                     append_aligned_prism(
                         sinks.body.vertices,
                         sinks.body.indices,
@@ -504,7 +462,6 @@ impl ProceduralSceneBatcher {
                     }
                 }
                 EnemyKind::Brute => {
-                    // 宽厚重装体：躯干 + 金属护甲板。
                     append_oriented_box(
                         sinks.body.vertices,
                         sinks.body.indices,
@@ -534,7 +491,6 @@ impl ProceduralSceneBatcher {
                     }
                 }
                 EnemyKind::Spitter => {
-                    // 高挑施法体 + 头顶悬空猩红法球。
                     append_cylinder(
                         sinks.body.vertices,
                         sinks.body.indices,
@@ -727,7 +683,6 @@ impl ProceduralSceneBatcher {
         let center = [ring.center.x, y, ring.center.z];
         let color = linear_to_srgb(sanitize_linear_color(ring.color));
 
-        // 固定外边界警示环。
         let outer_thickness = (r * 0.09).clamp(0.06, 0.22);
         append_ring(
             ring_v,
@@ -739,7 +694,6 @@ impl ProceduralSceneBatcher {
             color,
         );
 
-        // 随 progress 扩张的蓄力内环。
         if progress > 0.02 {
             let inner_outer = (r * progress).max(0.08);
             let inner_inner = (inner_outer - outer_thickness * 1.4).max(0.0);
@@ -817,11 +771,6 @@ fn is_finite_vec3(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 
-/// 将核心仿真约定的极角（`atan2(dz, dx)`，`0` 弧度指向 `+X`）
-/// 转换为渲染模型局部 `+Z` 前向的绕 Y 轴旋转角。
-///
-/// 经 `rotate_y([0, 0, 1], sin, cos) = [sin, 0, cos]` 验证：
-/// 当 `render_yaw = FRAC_PI_2 - core_yaw` 时，前向向量精确落在 `[cos(core_yaw), 0, sin(core_yaw)]`。
 #[must_use]
 pub fn core_yaw_to_render_yaw(core_yaw_rad: f32) -> f32 {
     if core_yaw_rad.is_finite() {

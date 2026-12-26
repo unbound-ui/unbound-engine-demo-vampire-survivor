@@ -1,5 +1,3 @@
-//! 武器槽位、6 种被动词条属性聚合与三选一升级（含超武进化）卡片生成器。
-
 use crate::contracts::{
     PassiveKind, PassiveSlotHud, UpgradeCard, UpgradeChoice, WeaponKind, WeaponSlotHud,
 };
@@ -9,21 +7,15 @@ use crate::survivor::config::{
 };
 use unbound_engine::core::rng::DeterministicRng;
 
-/// 玩家当前已装备的单个武器槽位运行状态。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeaponState {
-    /// 武器类型。
     pub kind: WeaponKind,
-    /// 当前等级（`1..=5` 为基础等级，`6` 为超武进化形态）。
     pub level: u8,
-    /// 距离下次自动触发的剩余冷却（秒）。
     pub cooldown_remaining: f32,
-    /// 本次循环的总冷却时长（秒），用于计算 HUD 冷却进度。
     pub cooldown_duration: f32,
 }
 
 impl WeaponState {
-    /// 创建指定武器的初始 1 级槽位。
     #[must_use]
     pub fn new(kind: WeaponKind) -> Self {
         let base_cd = base_weapon_cooldown(kind, 1);
@@ -35,13 +27,11 @@ impl WeaponState {
         }
     }
 
-    /// 判断该武器是否已进化为超武。
     #[must_use]
     pub const fn is_evolved(self) -> bool {
         self.level >= EVOLVED_WEAPON_LEVEL
     }
 
-    /// 返回超武类型（若已进化）。
     #[must_use]
     pub const fn evolution_kind(self) -> Option<WeaponEvolutionKind> {
         if self.is_evolved() {
@@ -51,7 +41,6 @@ impl WeaponState {
         }
     }
 
-    /// 转为冻结契约中的 [`WeaponSlotHud`]。
     #[must_use]
     pub fn to_hud(self) -> WeaponSlotHud {
         let ratio = if self.cooldown_duration > 1e-4 {
@@ -67,17 +56,13 @@ impl WeaponState {
     }
 }
 
-/// 玩家已拥有的单个被动槽位状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PassiveState {
-    /// 被动类型。
     pub kind: PassiveKind,
-    /// 当前等级（`1..=5`）。
     pub level: u8,
 }
 
 impl PassiveState {
-    /// 转为冻结契约中的 [`PassiveSlotHud`]。
     #[must_use]
     pub const fn to_hud(self) -> PassiveSlotHud {
         PassiveSlotHud {
@@ -87,32 +72,20 @@ impl PassiveState {
     }
 }
 
-/// 由全部 6 种被动词条实时聚合的玩家最终战斗属性。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ComputedPlayerStats {
-    /// 最大生命值（由 `Vitality` 提升）。
     pub max_hp: f32,
-    /// 移动速度（由 `Swiftness` 提升）。
     pub move_speed: f32,
-    /// 冲刺冷却时间（由 `Swiftness` 略微缩减）。
     pub dash_cooldown: f32,
-    /// 全局伤害倍率（由 `Might` 提升）。
     pub damage_multiplier: f32,
-    /// 暴击概率（`0.0..=0.5`，由 `Might` 增益）。
     pub crit_chance: f32,
-    /// 武器冷却倍率（越小越快，由 `Haste` 缩减）。
     pub cooldown_multiplier: f32,
-    /// 武器与光环作用范围倍率（由 `Magnet` 协同放大）。
     pub area_multiplier: f32,
-    /// 经验宝石磁铁吸附半径（由 `Magnet` 扩大）。
     pub pickup_radius: f32,
-    /// 护甲固定减伤值（由 `Armor` 提升）。
     pub armor_flat: f32,
-    /// 护甲百分比减伤（上限 55%，由 `Armor` 提升）。
     pub armor_percent: f32,
 }
 
-/// 根据基础配置与当前被动列表计算聚合属性。
 #[must_use]
 pub fn compute_player_stats(
     config: &SurvivorConfig,
@@ -146,7 +119,6 @@ pub fn compute_player_stats(
     }
 }
 
-/// 返回指定武器在指定等级的基础冷却时间（秒）。
 #[must_use]
 pub fn base_weapon_cooldown(kind: WeaponKind, level: u8) -> f32 {
     let lv = f32::from(level.clamp(1, EVOLVED_WEAPON_LEVEL));
@@ -159,7 +131,6 @@ pub fn base_weapon_cooldown(kind: WeaponKind, level: u8) -> f32 {
             }
         }
         WeaponKind::OrbitBlade => {
-            // 环绕刃持续存在，冷却仅用于周期性剑气脉冲反馈与 HUD 节奏。
             if level >= EVOLVED_WEAPON_LEVEL {
                 0.65
             } else {
@@ -178,7 +149,6 @@ pub fn base_weapon_cooldown(kind: WeaponKind, level: u8) -> f32 {
     }
 }
 
-/// 判断某把武器当前是否满足超武进化条件（基础等级已满且拥有对应被动）。
 #[must_use]
 pub fn can_evolve_weapon(
     weapon: WeaponKind,
@@ -196,7 +166,6 @@ pub fn can_evolve_weapon(
     if has_passive { Some(evo) } else { None }
 }
 
-/// 生成升级三选一卡片列表（优先纳入已解锁条件的超武进化卡，其次武器/被动，不足 3 张时以治疗卡补齐）。
 #[must_use]
 pub fn generate_upgrade_cards(
     weapons: &[WeaponState],
@@ -267,7 +236,6 @@ pub fn generate_upgrade_cards(
     cards
 }
 
-/// 返回升级到下一级所需经验值（平滑递增曲线，适配 5 分钟紧凑单局）。
 #[must_use]
 pub const fn xp_required_for_level(level: u32) -> u32 {
     let lv = if level == 0 { 1 } else { level };

@@ -1,8 +1,3 @@
-//! 完整可玩的 5 分钟 Survivor-like 纯 CPU 确定性仿真内核。
-//!
-//! 严格消费冻结契约 [`InputState`] 与 [`UiAction`]，产出 [`RenderSceneSnapshot`]、
-//! [`HudSnapshot`] 与 [`AudioEvent`]，无任何 GPU、窗口或系统音频依赖。
-
 pub mod config;
 pub mod director;
 pub mod weapons;
@@ -35,13 +30,9 @@ use unbound_engine::core::spatial::{
 use unbound_engine::core::time::FixedTimestepClock;
 use unbound_engine::nav::{FlowFieldGrid, GridCoord, IMPASSABLE_CELL};
 
-/// 最大粒子数量上限，避免极端波次粒子爆发拖慢仿真。
 const MAX_PARTICLES: usize = 320;
-/// 经验宝石最大同屏数上限（超出时自动合并到最近宝石避免无界增长）。
 const MAX_XP_GEMS: usize = 240;
-/// 竞技场整数 FlowField 网格宽度（128x128 覆盖整场并绕行障碍立柱）。
 const FLOW_GRID_WIDTH: u32 = 128;
-/// 竞技场整数 FlowField 网格高度。
 const FLOW_GRID_HEIGHT: u32 = 128;
 
 #[derive(Debug, Clone)]
@@ -165,7 +156,6 @@ struct ArenaProp {
     radius: f32,
 }
 
-/// 5 分钟 Survivor-like 完整仿真内核。
 #[derive(Debug)]
 pub struct SurvivorSimulation {
     config: SurvivorConfig,
@@ -206,7 +196,6 @@ impl Default for SurvivorSimulation {
 }
 
 impl SurvivorSimulation {
-    /// 使用指定配置创建处于 [`GamePhase::Title`] 阶段的仿真实例。
     #[must_use]
     pub fn new(config: SurvivorConfig) -> Self {
         let mut world = World::new();
@@ -265,25 +254,21 @@ impl SurvivorSimulation {
         }
     }
 
-    /// 返回当前仿真配置只读引用。
     #[must_use]
     pub const fn config(&self) -> &SurvivorConfig {
         &self.config
     }
 
-    /// 返回当前已推进的固定时间步计数。
     #[must_use]
     pub const fn tick_count(&self) -> u64 {
         self.tick_count
     }
 
-    /// 返回当前竞技场整数 FlowField 网格只读引用（用于导航调试与回归验证）。
     #[must_use]
     pub const fn flow_grid(&self) -> &FlowFieldGrid {
         &self.flow_grid
     }
 
-    /// 计算当前完整玩法状态的确定性 32 字节 BLAKE3 哈希，用于双跑回归校验。
     #[must_use]
     pub fn state_hash(&self) -> [u8; 32] {
         let mut hasher = Blake3Hasher::new();
@@ -326,37 +311,31 @@ impl SurvivorSimulation {
         hasher.finalize()
     }
 
-    /// 返回当前玩家由 6 种被动聚合计算出的实时战斗属性。
     #[must_use]
     pub fn player_stats(&self) -> ComputedPlayerStats {
         compute_player_stats(&self.config, &self.player.passives)
     }
 
-    /// 返回当前存活敌人数量。
     #[must_use]
     pub fn enemy_count(&self) -> usize {
         self.enemies.len()
     }
 
-    /// 返回当前已击杀的周期精英怪数量。
     #[must_use]
     pub const fn elite_kills(&self) -> u32 {
         self.elite_kills
     }
 
-    /// 判断玩家当前是否处于冲刺状态。
     #[must_use]
     pub fn is_dashing(&self) -> bool {
         self.player.dash_timer > 0.0
     }
 
-    /// 判断玩家当前是否处于无敌帧保护中。
     #[must_use]
     pub fn is_player_invulnerable(&self) -> bool {
         self.player.invuln_timer > 0.0
     }
 
-    /// 返回玩家冲刺冷却完成比例（`1.0` 表示已就绪）。
     #[must_use]
     pub fn dash_cooldown_ratio(&self) -> f32 {
         let stats = self.player_stats();
@@ -366,38 +345,32 @@ impl SurvivorSimulation {
         (1.0 - self.player.dash_cooldown / stats.dash_cooldown).clamp(0.0, 1.0)
     }
 
-    /// 返回玩家冲刺权威剩余冷却秒数与总冷却秒数 `(remaining, total)`。
     #[must_use]
     pub fn dash_cooldown_remaining_and_total(&self) -> (f32, f32) {
         let total = self.player_stats().dash_cooldown.max(0.05);
         (self.player.dash_cooldown.clamp(0.0, total), total)
     }
 
-    /// 返回玩家当前世界水平坐标。
     #[must_use]
     pub const fn player_position(&self) -> Vec2 {
         self.player.pos
     }
 
-    /// 返回玩家当前朝向偏航角（弧度）。
     #[must_use]
     pub const fn player_yaw(&self) -> f32 {
         self.player.yaw
     }
 
-    /// 返回当前场上待拾取的经验宝石数量。
     #[must_use]
     pub fn xp_gem_count(&self) -> usize {
         self.xp_gems.len()
     }
 
-    /// 返回当前场上治疗道具数量。
     #[must_use]
     pub fn heal_pickup_count(&self) -> usize {
         self.heal_pickups.len()
     }
 
-    /// 手动触发一次冲刺/闪避（冷却就绪且处于 `Playing` 阶段时生效，返回是否成功）。
     pub fn trigger_dash(&mut self, preferred_dir: Vec2) -> bool {
         if self.phase != GamePhase::Playing || self.player.dash_cooldown > 0.0 {
             return false;
@@ -426,7 +399,6 @@ impl SurvivorSimulation {
         true
     }
 
-    /// 直接授予经验值（用于玩法事件或确定性单元测试推进升级流程）。
     pub fn grant_xp(&mut self, amount: u32) {
         if self.phase != GamePhase::Playing || amount == 0 {
             return;
@@ -435,7 +407,6 @@ impl SurvivorSimulation {
         self.check_level_up();
     }
 
-    /// 显式装备或设置指定武器等级（便于单元测试精准验证各武器与超武行为）。
     pub fn set_weapon_level(&mut self, kind: WeaponKind, level: u8) {
         let clamped = level.clamp(1, EVOLVED_WEAPON_LEVEL);
         if let Some(slot) = self.player.weapons.iter_mut().find(|w| w.kind == kind) {
@@ -451,7 +422,6 @@ impl SurvivorSimulation {
         }
     }
 
-    /// 显式设置指定被动等级并同步更新最大生命上限。
     pub fn set_passive_level(&mut self, kind: PassiveKind, level: u8) {
         let clamped = level.clamp(1, MAX_PASSIVE_LEVEL);
         let old_max_hp = self.player.max_hp;
@@ -470,7 +440,6 @@ impl SurvivorSimulation {
         }
     }
 
-    /// 在指定坐标直接刷出一名敌人（返回其打包实体 ID，便于精准测试与压力场景构造）。
     pub fn spawn_enemy_at(&mut self, kind: EnemyKind, position: Vec2, is_elite: bool) -> u64 {
         self.spawn_enemy_internal(
             SpawnOrder {
@@ -483,7 +452,6 @@ impl SurvivorSimulation {
         )
     }
 
-    /// 读取当前快照（不推进时间，供 UI 初始帧或测试检查）。
     #[must_use]
     pub fn snapshot(&self) -> SimulationStepOutput {
         let alpha = self.clock.alpha();
@@ -606,7 +574,6 @@ impl SurvivorSimulation {
         self.upgrade_cards.clear();
         self.audio_bus.push(AudioEvent::UiConfirm);
         self.set_phase(GamePhase::Playing);
-        // 若单次获得巨量经验导致仍满足连续升级，则留在下一次步进继续升级。
         self.check_level_up();
     }
 
@@ -684,7 +651,6 @@ impl SurvivorSimulation {
         self.step_pickups(dt, &stats);
         self.step_particles(dt);
 
-        // 检查胜负与升级条件。
         if self.player.hp <= 0.0 {
             self.player.hp = 0.0;
             self.set_phase(GamePhase::Defeat);
@@ -817,7 +783,6 @@ impl SurvivorSimulation {
             }
         }
 
-        // 持续环绕旋转刃实时判定。
         if let Some(level) = orbit_level {
             self.step_orbit_blades(level, stats);
         }
@@ -1293,7 +1258,6 @@ impl SurvivorSimulation {
     }
 
     fn step_enemies(&mut self, dt: f32, stats: &ComputedPlayerStats) {
-        // 先回收已死亡敌人并产出死亡粒子、经验宝石与精英宝箱/强力磁铁。
         let mut dead_indices = Vec::new();
         for (idx, enemy) in self.enemies.iter().enumerate() {
             if enemy.hp <= 0.0 {
@@ -1341,7 +1305,6 @@ impl SurvivorSimulation {
             return;
         }
 
-        // 敌人追击、技能释放与击退阻尼。
         let player_pos = self.player.pos;
         let damping = (-8.5 * dt).exp();
         let mut enemy_shots: Vec<(Vec2, Vec2, f32)> = Vec::new();
@@ -1356,7 +1319,6 @@ impl SurvivorSimulation {
             let to_player = player_pos - enemy.pos;
             let dist = to_player.length();
             let direct_dir = to_player.normalize_or_zero();
-            // 远距离优先采样 128x128 整数 FlowField 自动绕行竞技场立柱，近身直接指向玩家。
             let nav_dir = if dist > 2.2 {
                 let flow_dir = self.flow_grid.sample_flow_vec2(enemy.pos);
                 if flow_dir.length_squared() > 1e-4 {
@@ -1417,7 +1379,6 @@ impl SurvivorSimulation {
             }
         }
 
-        // 空间哈希批量分离推挤（适配 200+ 同屏实体零重叠堆积）。
         self.separation_bodies.clear();
         let mut max_radius = 0.5_f32;
         for (idx, enemy) in self.enemies.iter().enumerate() {
@@ -1481,12 +1442,10 @@ impl SurvivorSimulation {
     }
 
     fn trigger_elite_chest_drop(&mut self, origin: Vec2) {
-        // 1. 全图强力磁铁：立刻吸附场上全部经验宝石。
         for gem in &mut self.xp_gems {
             gem.magnetized = true;
             gem.pull_timer = 0.0;
         }
-        // 2. 必掉生命回复宝箱道具与额外高价值经验宝石。
         let heal_entity = self.world.spawn(());
         self.heal_pickups.push(HealPickupEntity {
             entity: heal_entity,
@@ -1535,7 +1494,6 @@ impl SurvivorSimulation {
                 let gem = &mut self.xp_gems[idx];
                 gem.prev_pos = gem.pos;
 
-                // 弹跳掉落物理（未吸附时在地面弹跳回落）。
                 if !gem.magnetized {
                     if gem.height > 0.0 || gem.vy > 0.0 {
                         gem.vy -= 16.0 * dt;
@@ -1558,7 +1516,6 @@ impl SurvivorSimulation {
                     }
                 }
 
-                // 磁铁吸附轨迹：前 0.08s 轻微后拉蓄力，随后高速加速飞向玩家。
                 if gem.magnetized {
                     gem.pull_timer += dt;
                     let to_player = (player_pos - gem.pos).normalize_or_zero();
@@ -1803,7 +1760,6 @@ impl SurvivorSimulation {
             });
         }
 
-        // 将实体投射物与环绕旋转刃合并到 ProjectileSnapshot 列表。
         let mut projectiles = Vec::with_capacity(self.projectiles.len() + 6);
         for proj in &self.projectiles {
             let pos = proj.prev_pos.lerp(proj.pos, alpha);
@@ -1865,7 +1821,6 @@ impl SurvivorSimulation {
             })
             .collect();
 
-        // 为玩家陨石（非纯视觉玩家预警区）生成俯冲下落的 3D 陨石投射物快照，与地面预警圈呼应。
         for hazard in &self.hazards {
             if hazard.is_player_attack && !hazard.visual_only {
                 let progress = (hazard.elapsed / hazard.duration.max(1e-4)).clamp(0.0, 1.0);
@@ -1969,14 +1924,11 @@ impl GameSimulation for SurvivorSimulation {
                 self.audio_bus.push(AudioEvent::UiConfirm);
                 self.reset_match(GamePhase::Title);
             }
-            UiAction::SetMasterVolume(_) | UiAction::ToggleMute | UiAction::QuitApp => {
-                // 音量与退出由音频/宿主层处理，核心仿真无需改变玩法状态。
-            }
+            UiAction::SetMasterVolume(_) | UiAction::ToggleMute | UiAction::QuitApp => {}
         }
     }
 
     fn tick(&mut self, delta_seconds: f32, input: &InputState) -> SimulationStepOutput {
-        // 处理离散按键边沿。
         if input.pause_pressed {
             match self.phase {
                 GamePhase::Playing => self.apply_action(UiAction::PauseGame),
@@ -2039,7 +1991,6 @@ fn build_arena_props(world: &mut World, arena_half_extent: f32) -> Vec<ArenaProp
     props
 }
 
-/// 构建覆盖整个竞技场的 128x128 整数 FlowField，并将所有立柱障碍光栅化为不可通行单元。
 fn build_arena_flow_field(arena_half_extent: f32, props: &[ArenaProp]) -> FlowFieldGrid {
     let world_half = (arena_half_extent + 4.0).max(16.0);
     let cell_size = (world_half * 2.0) / (FLOW_GRID_WIDTH as f32);
@@ -2068,7 +2019,6 @@ fn build_arena_flow_field(arena_half_extent: f32, props: &[ArenaProp]) -> FlowFi
     grid
 }
 
-/// 将坐标限制在竞技场边界内并推出所有立柱障碍，避免角色或敌人穿模。
 fn clamp_and_resolve_arena_props_with(
     mut pos: Vec2,
     radius: f32,
@@ -2123,13 +2073,11 @@ fn find_nearest_enemy_in(enemies: &[EnemyEntity], origin: Vec2, max_radius: f32)
     best_pos
 }
 
-/// 由水平面 XZ 坐标与高度 Y 构造三维向量。
 #[inline]
 const fn vec3_from_xz(xz: Vec2, y: f32) -> Vec3 {
     Vec3::new(xz.x, y, xz.y)
 }
 
-/// 计算二维向量的极角（弧度，`atan2(y, x)`）。
 #[inline]
 fn vec2_angle_rad(v: Vec2) -> f32 {
     v.y.atan2(v.x)

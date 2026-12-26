@@ -1,5 +1,3 @@
-//! Wave 4 自动化 QA 验收、无头渲染可读性与 200+ 实体性能基线回归套件。
-
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -17,7 +15,6 @@ use unbound_engine::app::InteractionDriver;
 use unbound_engine::core::{Vec2, Vec3};
 use unbound_engine::prelude::{AppEvent, AppKey};
 
-/// 运行一局完整的 5 分钟确定性回放并收集波次/敌种/Boss 里程碑。
 struct FiveMinuteRunSummary {
     final_phase: GamePhase,
     elapsed_secs: f32,
@@ -37,7 +34,6 @@ struct FiveMinuteRunSummary {
 fn run_five_minute_scripted_match(seed: u64) -> FiveMinuteRunSummary {
     let mut harness = headless_harness(SurvivorConfig {
         seed,
-        // 保持常规 5 分钟波次曲线（Boss 在 240s 登场、300s 结束），抬高基础血量确保脚本走位能稳定走完全程。
         player_base_hp: 1500.0,
         ..SurvivorConfig::default()
     });
@@ -51,7 +47,6 @@ fn run_five_minute_scripted_match(seed: u64) -> FiveMinuteRunSummary {
     let mut saw_boss_telegraph = false;
     let mut card_selections = 0_u32;
 
-    // 使用 30Hz 步进覆盖完整 300 秒（9600 帧），每帧内部仍以固定 60Hz 子步推进以兼顾速度与精度。
     let dt = 1.0 / 30.0;
     let mut active_horiz = AppKey::Character('d');
     let mut active_vert = AppKey::Character('w');
@@ -59,7 +54,6 @@ fn run_five_minute_scripted_match(seed: u64) -> FiveMinuteRunSummary {
     dispatch_key(&mut harness, active_vert, true);
 
     for frame in 0..9_600_u32 {
-        // 周期切换移动方向形成环形走位，并定期触发 Space 冲刺。
         if frame > 0 && frame % 90 == 0 {
             dispatch_key(&mut harness, active_horiz, false);
             dispatch_key(&mut harness, active_vert, false);
@@ -93,7 +87,6 @@ fn run_five_minute_scripted_match(seed: u64) -> FiveMinuteRunSummary {
         let _ = harness.step_frame(dt);
 
         if harness.runtime().state().phase() == GamePhase::LevelUp {
-            // 交替使用键盘 1/2/3 与鼠标点击验证全部选卡通路。
             let card_count = harness.runtime().state().last_hud.upgrade_cards.len();
             assert!(
                 (1..=3).contains(&card_count),
@@ -190,7 +183,6 @@ fn qa_wave4_full_five_minute_deterministic_replay_and_wave_curve() {
     let run_a = run_five_minute_scripted_match(202_604);
     let run_b = run_five_minute_scripted_match(202_604);
 
-    // 验证相同种子回放的完全确定性。
     assert_eq!(run_a.final_phase, run_b.final_phase);
     assert_eq!(run_a.elapsed_secs.to_bits(), run_b.elapsed_secs.to_bits());
     assert_eq!(run_a.kills, run_b.kills);
@@ -200,7 +192,6 @@ fn qa_wave4_full_five_minute_deterministic_replay_and_wave_curve() {
     assert_eq!(run_a.player_pos.y.to_bits(), run_b.player_pos.y.to_bits());
     assert_eq!(run_a.card_selections, run_b.card_selections);
 
-    // 验证完整 5 分钟波次曲线、4 常规敌种 + 精英 + Boss 血条与红圈预警 + 胜利结算。
     assert_eq!(
         run_a.final_phase,
         GamePhase::Victory,
@@ -253,7 +244,6 @@ fn qa_wave4_all_weapons_passives_evolutions_and_ui_edge_guards() {
     dispatch_click_node(&mut harness, widget_keys::BTN_START_GAME);
     let _ = harness.step_frame(1.0 / 60.0);
 
-    // 装配全部 5 武器（含 3 组 6 级超武）与全部 6 被动，核验 HUD 与覆层无遮挡/无 panic。
     {
         let sim = &mut harness.runtime_mut().state_mut().simulation;
         sim.set_weapon_level(WeaponKind::ArcBolt, 6);
@@ -282,7 +272,6 @@ fn qa_wave4_all_weapons_passives_evolutions_and_ui_edge_guards() {
         harness.assert_overlay_stack_invariants();
     }
 
-    // 验证窗口最小化自动暂停与恢复后重新请求动画帧。
     let _ = harness
         .runtime_mut()
         .dispatch(AppEvent::WindowMinimized(true));
@@ -293,7 +282,6 @@ fn qa_wave4_all_weapons_passives_evolutions_and_ui_edge_guards() {
     dispatch_click_node(&mut harness, widget_keys::BTN_RESUME_GAME);
     assert_eq!(harness.runtime().state().phase(), GamePhase::Playing);
 
-    // 验证空升级卡边界下 UI 控制器不会放行越界选卡点击。
     let mut ui = SurvivorUiController::default();
     ui.sync_hud(&HudSnapshot {
         phase: GamePhase::LevelUp,
@@ -304,7 +292,6 @@ fn qa_wave4_all_weapons_passives_evolutions_and_ui_edge_guards() {
     assert_eq!(ui.on_widget_click(widget_keys::BTN_UPGRADE_CARD_0), None);
     assert!(ui.drain_actions().is_empty());
 
-    // 验证核心仿真在未消费旧音效事件时执行 RestartGame 也能彻底清零旧事件。
     let mut sim = SurvivorSimulation::new(SurvivorConfig::default());
     sim.apply_action(UiAction::StartGame);
     let _ = sim.tick(0.2, &InputState::default());
@@ -324,7 +311,6 @@ fn qa_wave4_all_weapons_passives_evolutions_and_ui_edge_guards() {
 
 #[test]
 fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
-    // 构造覆盖全部实体、精英饰件、Boss、敌我预警圈、敌我弹幕、受击闪白与碎裂粒子的高密度场景。
     let scene = RenderSceneSnapshot {
         phase: GamePhase::Playing,
         elapsed_secs: 120.0,
@@ -368,7 +354,7 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
                 kind: RenderEntityKind::Enemy(EnemyKind::Brute),
                 position: Vec3::new(6.0, 0.0, -5.0),
                 yaw_rad: 2.1,
-                radius: 1.05, // 精英半径，触发精英肩甲与饰件
+                radius: 1.05,
                 tint: [0.76, 0.22, 0.26],
                 hit_flash: 0.0,
             },
@@ -452,7 +438,7 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
                 position: Vec3::new(-5.0, 0.7, -3.5),
                 direction: Vec3::new(0.7, 0.0, 0.7),
                 radius: 0.22,
-                color: [0.98, 0.14, 0.18], // 敌方猩红弹幕
+                color: [0.98, 0.14, 0.18],
             },
         ],
         particles: vec![ParticleSnapshot {
@@ -466,13 +452,13 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
                 center: Vec3::new(0.0, 0.0, -6.0),
                 radius: 3.4,
                 progress: 0.72,
-                color: [0.98, 0.16, 0.16], // 敌方 Boss 红圈预警
+                color: [0.98, 0.16, 0.16],
             },
             TelegraphRingSnapshot {
                 center: Vec3::new(1.5, 0.0, -2.0),
                 radius: 2.8,
                 progress: 0.45,
-                color: [0.25, 0.85, 1.0], // 我方冷色脉冲波
+                color: [0.25, 0.85, 1.0],
             },
         ],
     };
@@ -482,14 +468,12 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
     let mut mesh = batcher.build_mesh_data(&scene);
     let stats = batcher.build_mesh_into(&scene, &mut mesh);
 
-    // 全部 11 个语义材质槽均应被精确命中且每个材质至多 1 个 Submesh。
     assert_eq!(stats.submesh_count, MaterialSlot::COUNT);
     assert_eq!(mesh.submeshes.len(), MaterialSlot::COUNT);
     assert_eq!(stats.hit_flash_entities, 1);
     assert_eq!(stats.enemy_projectile_count, 1);
     assert_eq!(stats.telegraph_count, 2);
 
-    // 验证无 NaN / Inf / 越界索引。
     for v in &mesh.vertices {
         assert!(v.position.iter().all(|c| c.is_finite()));
         assert!(v.normal.iter().all(|c| c.is_finite()));
@@ -514,7 +498,6 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
     assert!(bounds.min.iter().all(|c| c.is_finite()));
     assert!(bounds.max.iter().all(|c| c.is_finite()));
 
-    // 验证高对比材质调色板语义约束（深色哑光地面 vs 猩红预警/弹幕 vs 冷青友方特效）。
     let mats = &mesh.materials;
     let floor = &mats[MaterialSlot::ArenaFloor.index()];
     let danger = &mats[MaterialSlot::EnemyDangerFx.index()];
@@ -529,7 +512,6 @@ fn qa_wave4_headless_render_readability_materials_and_camera_regression() {
     assert!(ring.emissive[0] > ring.emissive[1] * 2.0);
     assert!(ally.emissive[2] > ally.emissive[0] * 2.0);
 
-    // 验证相机跟随与震屏衰减及暂停静默。
     let mut rig = FollowCameraRig::default();
     rig.trigger_shake_preset(ShakePreset::HeavyHit);
     assert!(rig.shake_intensity() > 0.5);
@@ -618,7 +600,6 @@ fn qa_wave4_200_plus_entities_batching_and_simulation_perf_baseline() {
         avg_sim_ms + avg_batch_ms
     );
 
-    // 验证 200+ 同屏实体、DrawCall 压缩至 <= 11 个 Submesh，以及跨帧暂存缓冲零扩容复用。
     assert!(
         peak_entities >= 200,
         "expected >= 200 active entities, got {peak_entities}"
