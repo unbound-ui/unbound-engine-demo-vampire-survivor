@@ -20,7 +20,6 @@ fn default_crash_dir() -> PathBuf {
     base.join("survivor-demo").join("crashes")
 }
 
-/// 构造游戏宿主窗口配置（默认无边框窗口 + `BareSurface` 裸表面策略，不泄漏桌面快捷键与行为）。
 fn build_game_window_config(title: &str) -> GameWindowConfig {
     GameWindowConfig::new(title)
         .with_size(DEFAULT_WINDOW_WIDTH as u32, DEFAULT_WINDOW_HEIGHT as u32)
