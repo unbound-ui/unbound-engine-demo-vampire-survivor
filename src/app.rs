@@ -2,13 +2,22 @@ use crate::audio::{SurvivorAudioEngine, auto_detect_procedural_audio, headless_p
 use crate::contracts::{
     AudioEvent, GamePhase, GameSimulation, HudSnapshot, InputState, RenderSceneSnapshot, UiAction,
 };
+use crate::control_plane::{
+    APP_NAME, SurvivorTimeMachine, debug_capability_specs, handle_debug_capability, phase_name,
+};
 use crate::render::{BatchStats, ProceduralSceneBatcher, SceneRenderer};
 use crate::survivor::{SurvivorConfig, SurvivorSimulation};
 use crate::ui::{
     InputMapper, LocalePreference, SurvivorOverlayBuilder, SurvivorStrings, SurvivorUiController,
     save_default_locale_preference, widget_keys,
 };
+use serde_json::{Value, json};
 use unbound_app::AppKey;
+use unbound_app::capability::{
+    CapabilityError, CapabilityResult, CapabilitySpec, InvocationContext,
+};
+use unbound_app::control_plane_types::CommandRisk;
+use unbound_app::{AppVersionInfo, GracefulExitDecision};
 use unbound_engine::gpu::ViewportId;
 use unbound_engine::prelude::{
     AppContext, AppEvent, Application, Dim, DirtyFlags, EventOutcome, RawNodeDesc, ViewBuilder,
@@ -37,6 +46,7 @@ pub struct SurvivorAppState {
     pub viewport_size: (f32, f32),
     pub total_audio_events_routed: u64,
     pub quit_requested: bool,
+    pub time_machine: SurvivorTimeMachine,
     window_minimized: bool,
 }
 
@@ -64,6 +74,7 @@ pub struct SurvivorApp {
     force_headless_audio: bool,
     locale_preference: LocalePreference,
     persist_preferences: bool,
+    debug_capabilities_enabled: bool,
 }
 
 impl Default for SurvivorApp {
@@ -81,6 +92,7 @@ impl SurvivorApp {
             force_headless_audio: false,
             locale_preference: LocalePreference::Auto,
             persist_preferences: true,
+            debug_capabilities_enabled: false,
         }
     }
 
@@ -92,6 +104,7 @@ impl SurvivorApp {
             force_headless_audio: true,
             locale_preference: LocalePreference::Auto,
             persist_preferences: false,
+            debug_capabilities_enabled: false,
         }
     }
 
@@ -105,6 +118,60 @@ impl SurvivorApp {
     pub fn with_locale_preference(mut self, preference: LocalePreference) -> Self {
         self.locale_preference = preference;
         self
+    }
+
+    #[must_use]
+    pub const fn with_debug_capabilities(mut self, enabled: bool) -> Self {
+        self.debug_capabilities_enabled = enabled;
+        self
+    }
+
+    #[must_use]
+    pub const fn debug_capabilities_enabled(&self) -> bool {
+        self.debug_capabilities_enabled
+    }
+
+    pub(crate) fn refresh_snapshot_for_control_plane(state: &mut SurvivorAppState) {
+        let snap = state.simulation.snapshot();
+        Self::sync_ui_and_render(state, snap.scene, snap.hud, 0.0, false);
+    }
+
+    pub(crate) fn apply_control_plane_ui_action(
+        state: &mut SurvivorAppState,
+        action: UiAction,
+        ctx: &mut AppContext,
+    ) {
+        Self::apply_ui_action(state, action, ctx);
+    }
+
+    pub(crate) fn inject_key_press_for_control_plane(
+        state: &mut SurvivorAppState,
+        key: AppKey,
+        ctx: &mut AppContext,
+    ) {
+        let modifiers = unbound_engine::prelude::Modifiers::default();
+        if matches!(key, AppKey::Character('r' | 'R'))
+            && matches!(
+                state.simulation.phase(),
+                GamePhase::Playing | GamePhase::Paused | GamePhase::Victory | GamePhase::Defeat
+            )
+        {
+            Self::apply_ui_action(state, UiAction::RestartGame, ctx);
+            return;
+        }
+        state.input_mapper.on_key(key, true, modifiers);
+        let edge_input = state.input_mapper.sample_and_clear_edges();
+        state.ui_controller.handle_input_edges(&edge_input);
+        if let Some(card_idx) = match key {
+            AppKey::Character('1') => Some(0),
+            AppKey::Character('2') => Some(1),
+            AppKey::Character('3') => Some(2),
+            _ => None,
+        } {
+            let _ = state.ui_controller.handle_card_hotkey(card_idx);
+        }
+        let _ = Self::drain_and_apply_ui_actions(state, ctx);
+        state.input_mapper.on_key(key, false, modifiers);
     }
 
     fn sync_audio_mixer(state: &mut SurvivorAppState) {
@@ -291,6 +358,7 @@ impl Application for SurvivorApp {
             viewport_size: (DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT),
             total_audio_events_routed: 0,
             quit_requested: false,
+            time_machine: SurvivorTimeMachine::default(),
             window_minimized: false,
         }
     }
@@ -438,5 +506,56 @@ impl Application for SurvivorApp {
                 });
             });
         });
+    }
+
+    fn capabilities(&self) -> Vec<CapabilitySpec> {
+        if self.debug_capabilities_enabled {
+            debug_capability_specs()
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn on_capability(
+        &mut self,
+        state: &mut Self::State,
+        method: &str,
+        params: Value,
+        ctx: &InvocationContext,
+        app_ctx: &mut AppContext,
+    ) -> CapabilityResult {
+        if !self.debug_capabilities_enabled {
+            return Err(CapabilityError::permission_denied(
+                format!(
+                    "debug capability `{method}` is disabled; restart with --enable-debug-capabilities or --dev-ctl"
+                ),
+                Some(CommandRisk::Mutating),
+            ));
+        }
+        handle_debug_capability(state, method, params, ctx, app_ctx)
+    }
+
+    fn on_graceful_exit(
+        &mut self,
+        state: &mut Self::State,
+        ctx: &mut AppContext,
+    ) -> GracefulExitDecision {
+        state.quit_requested = true;
+        ctx.exit_app();
+        GracefulExitDecision::Allow
+    }
+
+    fn on_health_check(&self, state: &Self::State, _ctx: &AppContext) -> Option<Value> {
+        Some(json!({
+            "phase": phase_name(state.phase()),
+            "tickCount": state.simulation.tick_count(),
+            "enemyCount": state.simulation.enemy_count(),
+            "debugCapabilitiesEnabled": self.debug_capabilities_enabled,
+            "quitRequested": state.quit_requested,
+        }))
+    }
+
+    fn app_version_info(&self) -> Option<AppVersionInfo> {
+        Some(AppVersionInfo::new(APP_NAME, env!("CARGO_PKG_VERSION")))
     }
 }

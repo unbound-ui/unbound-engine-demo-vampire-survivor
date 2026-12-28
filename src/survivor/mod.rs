@@ -156,6 +156,20 @@ struct ArenaProp {
     radius: f32,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurvivorDebugKeyframe {
+    pub tick_count: u64,
+    pub phase: GamePhase,
+    pub elapsed_secs: f32,
+    pub kills: u32,
+    pub player_hp: f32,
+    pub player_max_hp: f32,
+    pub player_pos: [f32; 2],
+    pub level: u32,
+    pub xp_current: u32,
+    pub state_hash_hex: String,
+}
+
 #[derive(Debug)]
 pub struct SurvivorSimulation {
     config: SurvivorConfig,
@@ -450,6 +464,66 @@ impl SurvivorSimulation {
             },
             Some(position),
         )
+    }
+
+    pub fn set_player_hp(&mut self, hp: f32) -> f32 {
+        let clamped = if hp.is_finite() {
+            hp.clamp(0.0, self.player.max_hp)
+        } else {
+            self.player.hp
+        };
+        self.player.hp = clamped;
+        if self.phase == GamePhase::Playing && self.player.hp <= 0.0 {
+            self.phase = GamePhase::Defeat;
+        }
+        self.player.hp
+    }
+
+    pub fn set_player_position(&mut self, pos: Vec2) -> Vec2 {
+        if pos.x.is_finite() && pos.y.is_finite() {
+            let bound = (self.config.arena_half_extent - 1.0).max(1.0);
+            let clamped = Vec2::new(pos.x.clamp(-bound, bound), pos.y.clamp(-bound, bound));
+            self.player.pos = clamped;
+            self.player.prev_pos = clamped;
+        }
+        self.player.pos
+    }
+
+    #[must_use]
+    pub fn capture_debug_keyframe(&self) -> SurvivorDebugKeyframe {
+        let hash = self.state_hash();
+        let mut hex = String::with_capacity(64);
+        for byte in hash {
+            use std::fmt::Write as _;
+            let _ = write!(&mut hex, "{byte:02x}");
+        }
+        SurvivorDebugKeyframe {
+            tick_count: self.tick_count,
+            phase: self.phase,
+            elapsed_secs: self.elapsed_secs,
+            kills: self.kills,
+            player_hp: self.player.hp,
+            player_max_hp: self.player.max_hp,
+            player_pos: [self.player.pos.x, self.player.pos.y],
+            level: self.player.level,
+            xp_current: self.player.xp_current,
+            state_hash_hex: hex,
+        }
+    }
+
+    pub fn restore_debug_keyframe(&mut self, keyframe: &SurvivorDebugKeyframe) {
+        self.tick_count = keyframe.tick_count;
+        self.phase = keyframe.phase;
+        self.elapsed_secs = keyframe.elapsed_secs;
+        self.kills = keyframe.kills;
+        self.player.max_hp = keyframe.player_max_hp.max(1.0);
+        self.player.hp = keyframe.player_hp.clamp(0.0, self.player.max_hp);
+        let pos = Vec2::new(keyframe.player_pos[0], keyframe.player_pos[1]);
+        self.player.pos = pos;
+        self.player.prev_pos = pos;
+        self.player.level = keyframe.level.max(1);
+        self.player.xp_current = keyframe.xp_current;
+        self.player.xp_next = xp_required_for_level(self.player.level);
     }
 
     #[must_use]
