@@ -419,4 +419,5 @@ fn language_switcher_cycles_locales_in_title_and_pause_menus_and_syncs_global_lo
     );
 }
 
+mod control_plane;
 mod qa_wave4;
