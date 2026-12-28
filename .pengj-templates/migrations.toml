@@ -32,7 +32,7 @@ name = "unbound-engine"
 repo = "unbound-ui/unbound-engine"
 kind = "cargo-git"
 manifest_path = "Cargo.toml"
-last_migrated_ref = "07d52a261def738610babc130d1cfbdd70088285"
+last_migrated_ref = "48200449f315efa2fe66d724bd7b473420e970b4"
 applied_ids = []
 dismissed_ids = []
 
@@ -41,7 +41,7 @@ name = "unbound-3d"
 repo = "unbound-ui/unbound-3d"
 kind = "cargo-git"
 manifest_path = "Cargo.toml"
-last_migrated_ref = "dbc2affc48d7c117581569216f151559c15b214a"
+last_migrated_ref = "baaa42d1ed3a1e22ce85fe57eaf34d1b739610b4"
 applied_ids = ["2026-12-25-shader-pipeline-and-draw-primitives"]
 dismissed_ids = [
     "2026-12-25-gpu-skinning-and-bounds-mode",
@@ -59,7 +59,7 @@ name = "unbound-ui"
 repo = "unbound-ui/unbound-ui"
 kind = "cargo-git"
 manifest_path = "Cargo.toml"
-last_migrated_ref = "6b304c4165bca4c04e77fb2356f9612d319e4a67"
+last_migrated_ref = "8c7fdb21d6af683cad1279c65c8953febc4253f7"
 applied_ids = [
     "2026-12-24-font-unification-and-system-font-settings",
     "2026-12-24-unified-crash-runtime-and-linux-signals",
