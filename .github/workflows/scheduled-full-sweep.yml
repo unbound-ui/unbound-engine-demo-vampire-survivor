@@ -29,6 +29,7 @@ jobs:
     with:
       project_slug: unbound-engine-demo-vampire-survivor
       submodules: false
+      extra_apt_packages: libudev-dev libasound2-dev
       force: ${{ inputs.force || false }}
     secrets:
       SCCACHE_BUCKET: ${{ secrets.SCCACHE_BUCKET }}
